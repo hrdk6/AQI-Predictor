@@ -1,0 +1,110 @@
+{
+  "raw_sources": {
+    "daily_city_aqi_rows": 535622,
+    "daily_air_quality_rows_2016_plus": 1700925
+  },
+  "qc_actions": {
+    "dropped_city_aqi_gt_500": 3,
+    "station_day_physical_glitches_nulled": {
+      "pm10": 5,
+      "so2": 6,
+      "co": 1,
+      "benzene": 46,
+      "toluene": 5,
+      "xylene": 3,
+      "temp_c": 895,
+      "rh": 79,
+      "wind_speed": 940,
+      "rain_mm": 37,
+      "solar_rad": 233,
+      "pressure_mmhg": 280,
+      "vws": 1052,
+      "tot_rain_mm": 1827
+    },
+    "stuck_sensor_station_days_nulled_pm25": 1605,
+    "stuck_sensor_station_days_nulled_pm10": 1117
+  },
+  "geography": {
+    "total_stations_raw": 658,
+    "stations_with_verified_coords": 615,
+    "total_aqi_cities": 327,
+    "cities_from_cpcb_directory": 317,
+    "cities_from_osm_fallback": 10,
+    "cities_missing_coords": 0,
+    "total_states": 32,
+    "airsheds": {
+      "West_Coastal": 43,
+      "IGP_East": 41,
+      "Arid_NW": 38,
+      "South_Coastal": 36,
+      "IGP_West": 35,
+      "East_Coastal": 34,
+      "IGP_Central": 29,
+      "Deccan_South": 28,
+      "Central": 23,
+      "Northeast": 12,
+      "Himalayan": 7,
+      "Island": 1
+    }
+  },
+  "cpcb_naqi_reconciliation": {
+    "n_compared_city_days": 528806,
+    "pearson_r": 0.9509,
+    "mae": 14.14,
+    "median_ae": 7.0,
+    "bias_calc_minus_official": 1.04,
+    "exact_bucket_acc": 0.8086,
+    "within_1_bucket_acc": 0.9948,
+    "note": "Official CPCB 4 p.m. city AQI aggregates 24h rolling window ending 16:00 IST at station level using CPCB rules (incl. 8h max CO/O3), whereas calc_aqi uses calendar-day city medians."
+  },
+  "panel_summary": {
+    "rows": 535619,
+    "cities": 327,
+    "states": 32,
+    "date_min": "2017-01-01",
+    "date_max": "2026-11-30",
+    "aqi_mean": 112.76,
+    "aqi_median": 91.0,
+    "aqi_std": 75.5,
+    "aqi_p95": 275.0,
+    "bucket_counts": {
+      "0": 95159,
+      "1": 204923,
+      "2": 168053,
+      "3": 49254,
+      "4": 15923,
+      "5": 2307
+    },
+    "missing_pct": {
+      "pm25": 3.07,
+      "pm10": 4.68,
+      "no": 5.21,
+      "no2": 3.35,
+      "nox": 3.68,
+      "nh3": 11.91,
+      "so2": 2.64,
+      "co": 4.1,
+      "o3": 6.81,
+      "benzene": 15.16,
+      "toluene": 26.58,
+      "xylene": 68.12,
+      "temp_c": 29.44,
+      "rh": 12.66,
+      "wind_speed": 9.76,
+      "wind_dir_deg": 9.48,
+      "rain_daily_mm": 13.0,
+      "solar_rad": 16.06,
+      "pressure_mmhg": 56.49
+    }
+  },
+  "december_2026_pollutant_extension_rows": 4710,
+  "hourly_summary": {
+    "total_city_days": 620183,
+    "total_valid_hourly_readings": 12510879,
+    "cities": 328,
+    "date_min": "2018-01-01",
+    "date_max": "2026-11-30",
+    "diurnal_profile_rows": 1573,
+    "hourly_model_wide_rows_2022_2026": 466800
+  }
+}

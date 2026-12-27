@@ -1,0 +1,23 @@
+# Python & virtual environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Training scratch & logs
+catboost_info/
+*.log
+
+# Large raw / training-only datasets (exceed GitHub 100 MB limit; re-download via README/Makefile)
+data/raw/
+data/processed/features_daily.parquet
+data/processed/test_predictions_*.parquet
+
+# Vercel / OS / Editor
+.vercel/
+.env
+.env.*
+.DS_Store
