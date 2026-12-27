@@ -3,7 +3,7 @@
   "functions": {
     "api/index.py": {
       "maxDuration": 300,
-      "excludeFiles": "{data/raw/**,data/processed/features_daily.parquet,data/processed/test_predictions_*.parquet,data/processed/city_daily_dec_latest.parquet,data/processed/station_meta.parquet,tests/**,catboost_info/**,docs/**,.git/**,.venv/**,.pytest_cache/**,**/__pycache__/**}"
+      "excludeFiles": "{data/raw/**,tests/**,docs/**,catboost_info/**}"
     }
   },
   "rewrites": [
