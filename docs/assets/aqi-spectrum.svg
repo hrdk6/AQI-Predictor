@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 118" width="1100" height="118" role="img" aria-label="CPCB National Air Quality Index Spectrum">
+  <defs>
+    <linearGradient id="cpcbSpec" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="15%" stop-color="#84cc16"/>
+      <stop offset="35%" stop-color="#eab308"/>
+      <stop offset="56%" stop-color="#f97316"/>
+      <stop offset="78%" stop-color="#ef4444"/>
+      <stop offset="100%" stop-color="#9f1239"/>
+    </linearGradient>
+    <filter id="softGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="3" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <rect width="1100" height="118" rx="16" fill="#0d1729" stroke="#334155" stroke-opacity="0.6" stroke-width="1"/>
+  <text x="28" y="28" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11.5" font-weight="700" fill="#7dd3fc" letter-spacing="1.2">OFFICIAL CPCB NATIONAL AIR QUALITY INDEX (NAQI) SPECTRUM</text>
+  <text x="1072" y="28" text-anchor="end" font-family="ui-monospace, monospace" font-size="11" fill="#94a3b8">Dominant-Pollutant Max Sub-Index (PM2.5 • PM10 • NO₂ • SO₂ • CO • O₃ • NH₃)</text>
+
+  <!-- Gradient bar -->
+  <rect x="28" y="48" width="1044" height="16" rx="8" fill="url(#cpcbSpec)"/>
+
+  <!-- Animated gliding scanner dot representing live India reading -->
+  <g filter="url(#softGlow)">
+    <circle cx="28" cy="56" r="10" fill="#0b1220" stroke="#f8fafc" stroke-width="3">
+      <animate attributeName="cx" values="95; 420; 760; 940; 520; 180; 95" dur="14s" repeatCount="indefinite"/>
+    </circle>
+    <circle cx="28" cy="56" r="4" fill="#38bdf8">
+      <animate attributeName="cx" values="95; 420; 760; 940; 520; 180; 95" dur="14s" repeatCount="indefinite"/>
+    </circle>
+  </g>
+
+  <!-- Category labels -->
+  <g font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="700">
+    <text x="28" y="88" fill="#34d399">Good</text>
+    <text x="184" y="88" fill="#a3e635">Satisfactory</text>
+    <text x="394" y="88" fill="#facc15">Moderate</text>
+    <text x="615" y="88" fill="#fb923c">Poor</text>
+    <text x="802" y="88" fill="#f87171">Very Poor</text>
+    <text x="1072" y="88" text-anchor="end" fill="#fb7185">Severe</text>
+  </g>
+  <g font-family="ui-monospace, monospace" font-size="10.5" fill="#94a3b8">
+    <text x="28" y="104">0–50</text>
+    <text x="184" y="104">51–100</text>
+    <text x="394" y="104">101–200</text>
+    <text x="615" y="104">201–300</text>
+    <text x="802" y="104">301–400</text>
+    <text x="1072" y="104" text-anchor="end">401–500</text>
+  </g>
+</svg>
