@@ -11,8 +11,19 @@ REPORTS_DIR = ROOT_DIR / "reports"
 FIGURES_DIR = REPORTS_DIR / "figures"
 STATIC_DIR = ROOT_DIR / "app" / "static"
 
-for _d in (DATA_RAW, DATA_PROCESSED, MODELS_DIR, REPORTS_DIR, FIGURES_DIR, STATIC_DIR):
-    _d.mkdir(parents=True, exist_ok=True)
+def ensure_project_dirs() -> None:
+    """Create project directories when running write-enabled local scripts (never on import)."""
+    for _d in (DATA_RAW, DATA_PROCESSED, MODELS_DIR, REPORTS_DIR, FIGURES_DIR, STATIC_DIR):
+        _d.mkdir(parents=True, exist_ok=True)
+
+
+# Guard against read-only serverless filesystems (e.g., Vercel Functions)
+if __name__ != "__main__":
+    for _d in (DATA_RAW, DATA_PROCESSED, MODELS_DIR, REPORTS_DIR, FIGURES_DIR, STATIC_DIR):
+        try:
+            _d.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            pass
 
 RANDOM_SEED = 42
 
