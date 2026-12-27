@@ -29,7 +29,7 @@
 
 <img src="docs/assets/section-wave.svg" width="100%" alt="" />
 
-## ✨ Why AQI Forecaster Is Different
+## Why AQI Forecaster Is Different
 
 Most India AQI projects rely on a **2015–2020 Kaggle CSV (26 cities, ~29K rows)** or **synthetic / mathematically back-calculated pollutants**, with random train/test splits that leak future observations.
 
@@ -48,7 +48,7 @@ Most India AQI projects rely on a **2015–2020 Kaggle CSV (26 cities, ~29K rows
 
 ---
 
-## 🌐 Live Features
+## Live Features
 
 Open **[aqi-predictor-ten.vercel.app](https://aqi-predictor-ten.vercel.app)** — 6 interactive views powered by real trained models:
 
@@ -61,7 +61,7 @@ Open **[aqi-predictor-ten.vercel.app](https://aqi-predictor-ten.vercel.app)** �
 
 <img src="docs/assets/section-wave.svg" width="100%" alt="" />
 
-## 🏗️ System Architecture
+## System Architecture
 
 ```mermaid
 flowchart TB
@@ -121,7 +121,7 @@ flowchart TB
 
 <img src="docs/assets/section-wave.svg" width="100%" alt="" />
 
-## 🧪 Strict Zero-Leakage Validation Design
+## Strict Zero-Leakage Validation Design
 
 ```mermaid
 flowchart LR
@@ -139,7 +139,7 @@ flowchart LR
 
 ---
 
-## 🧠 VayuNet (PyTorch) Deep Architecture
+## VayuNet (PyTorch) Deep Architecture
 
 Why combine gradient-boosted trees with a deep sequence model? At `t+1d`, tabular pollutant sub-indices dominate; by **`t+7d`**, multi-week synoptic weather waves and regional persistence govern air quality — and **VayuNet automatically earns the #1 blend weight (`41.7%`) at `t+7d`**!
 
@@ -177,7 +177,7 @@ flowchart TD
 
 <img src="docs/assets/section-wave.svg" width="100%" alt="" />
 
-## 📊 Benchmarks & Progressive Ablation
+## Benchmarks & Progressive Ablation
 
 ### Untouched 2026 Test Set Leaderboard (`Jan–Nov 2026`)
 
@@ -190,7 +190,7 @@ flowchart TD
 | XGBoost *(`hist`)* | 13.918 | 0.8388 | 22.508 | 0.6363 | 25.717 | 0.5481 |
 | CatBoost *(oblivious trees)* | 13.794 | 0.8400 | 22.391 | 0.6342 | 25.200 | 0.5548 |
 | **VayuNet *(PyTorch Conv1D+GRU+Attn)*** | 14.952 | 0.8204 | 22.779 | 0.6166 | **25.448** | 0.5376 |
-| 🏆 **AQI Forecaster Convex Ensemble** | **13.659** | **0.8430** | **22.224** | **0.6375** | **25.026** | **0.5588** |
+| **AQI Forecaster Convex Ensemble** | **13.659** | **0.8430** | **22.224** | **0.6375** | **25.026** | **0.5588** |
 | **Skill vs Persistence** | **+27.1%** | — | **+15.4%** | — | **+18.4%** | — |
 
 ### Progressive Feature-Group Ablation (`t+1d`, 2026 Test MAE ↓)
@@ -207,7 +207,7 @@ xychart-beta
 > **Key Scientific Insight:** Adding **pollutant chemistry & statutory sub-indices** delivered the single biggest drop (`17.50 → 14.03`, `-3.48` MAE). Adding **meteorology**, **Diwali/monsoon calendar**, and **upwind spatial neighbors** lowered error steadily to **`13.76`**. Notably, adding 2017–2024 historical `clim_city_mean` slightly *hurt* on the 150K ablation slice (`14.00`) because India's sustained downward pollution trend shifted the 2026 baseline lower.
 
 <details>
-<summary><b>📈 Expand Full Statistical Significance, Classification, Conformal & Hourly Tables</b></summary>
+<summary><b>Expand Full Statistical Significance, Classification, Conformal & Hourly Tables</b></summary>
 
 #### Convex Blend Weights (Learned Strictly on Val 2025)
 | Horizon | LightGBM | CatBoost | XGBoost | VayuNet (PyTorch) |
@@ -252,7 +252,7 @@ xychart-beta
 
 <img src="docs/assets/section-wave.svg" width="100%" alt="" />
 
-## 🔬 Real-World Dataset & Forensic QC
+## Real-World Dataset & Forensic QC
 
 - **Primary Source:** Official CPCB Data & AQI Repositories via [`Vonter/india-cpcb-aqi`](https://github.com/Vonter/india-cpcb-aqi) (updated **2026-12-18**, ODbL 1.0).
 - **Geocoding:** [`saketlab/vayuayanR`](https://github.com/saketlab/vayuayanR) (`cpcb_station_directory.json`: `317/327` cities exact, `615/658` stations) + OpenStreetMap Nominatim fallback for 10 smaller towns.
@@ -260,7 +260,7 @@ xychart-beta
 - **Statutory NAQI Formula Reconciliation (`N = 528,806` city-days):** Pearson **`r = 0.9509`**, MAE `14.14`, median AE `7.0`, bias `+1.04`, **`99.48%` within ±1 category**.
 
 <details>
-<summary><b>🕵️ Expand Sensor QC Glitches Caught & 2026 CPCB Portal-Revamp Drift Audit</b></summary>
+<summary><b>Expand Sensor QC Glitches Caught & 2026 CPCB Portal-Revamp Drift Audit</b></summary>
 
 - **Impossible Values Dropped / Nulled:** `3` city-days with `AQI > 500` (Ludhiana Sep 2017: 733, 802, 900); `1,827` `TOT-RF` glitches (raw max `393,216 mm`!); `1,052` VWS; `940` wind speed; `895` temperature; `280` pressure; `233` solar rad; `79` RH; `46` benzene; `6` SO₂; `5` PM₁₀.
 - **Stuck Flatline Sensors Nulled (≥7 identical consecutive station-days):** `1,605` PM₂.₅ and `1,117` PM₁₀ station-days.
@@ -276,7 +276,7 @@ xychart-beta
 
 ---
 
-## 🖼️ Visual Showcase
+## Visual Showcase
 
 <p align="center">
   <img src="reports/figures/01_india_aqi_map_and_hotspots.png" width="49%" alt="India CPCB Monitoring Network and Top 15 Hotspots"/>
@@ -304,7 +304,7 @@ xychart-beta
 
 <img src="docs/assets/section-wave.svg" width="100%" alt="" />
 
-## ⚡ Production Request Lifecycle
+## Production Request Lifecycle
 
 ```mermaid
 sequenceDiagram
@@ -327,7 +327,7 @@ sequenceDiagram
 
 ---
 
-## 🔌 API Reference
+## API Reference
 
 Live base URL: `https://aqi-predictor-ten.vercel.app` (interactive Swagger docs at `/docs`)
 
@@ -346,7 +346,7 @@ Live base URL: `https://aqi-predictor-ten.vercel.app` (interactive Swagger docs 
 
 ---
 
-## 🚀 Quick Start
+## Quick Start
 
 ```bash
 # 1. Clone & run locally (trained models & ZSTD runtime data are included!)
@@ -365,7 +365,7 @@ make train   # Optuna + 4-model daily ensemble + 40-city hourly + figs 05–07
 ```
 
 <details>
-<summary><b>📁 Repository Layout</b></summary>
+<summary><b>Repository Layout</b></summary>
 
 ```text
 ├── api/index.py             # Vercel Python Function entrypoint (FastAPI + Fluid Compute)
@@ -393,7 +393,7 @@ make train   # Optuna + 4-model daily ensemble + 40-city hourly + figs 05–07
 
 ---
 
-## 📜 Attribution, License & Documentation
+## Attribution, License & Documentation
 
 - **Data:** Official **Central Pollution Control Board (CPCB)** India data harvested by [`Vonter/india-cpcb-aqi`](https://github.com/Vonter/india-cpcb-aqi) under the **Open Database License (ODbL 1.0)**.
 - **Station Coordinates:** Official CPCB station directory via [`saketlab/vayuayanR`](https://github.com/saketlab/vayuayanR); 10 small-town fallbacks via OpenStreetMap Nominatim.
