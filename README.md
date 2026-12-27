@@ -1,4 +1,4 @@
-# VayuCast India
+# AQI Forecaster
 
 **Real-World Spatio-Temporal Multi-Horizon Air Quality Forecasting & Intelligence Platform for India (2017–2026)**
 

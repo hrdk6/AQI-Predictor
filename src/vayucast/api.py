@@ -1,4 +1,4 @@
-"""FastAPI Backend serving VayuCast India ML Platform & Interactive Dashboard."""
+"""FastAPI Backend serving AQI Forecaster ML Platform & Interactive Dashboard."""
 
 from __future__ import annotations
 
@@ -23,8 +23,8 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(
-    title="VayuCast India API",
-    description="Real-World Spatio-Temporal Multi-Horizon Air Quality Forecasting Platform (CPCB 2017–2026)",
+    title="AQI Forecaster API",
+    description="Real-World Spatio-Temporal Multi-Horizon Air Quality Forecasting Platform for India (CPCB 2017–2026)",
     version="1.0.0",
     lifespan=lifespan,
 )
@@ -156,5 +156,5 @@ if STATIC_DIR.exists():
 def serve_index():
     idx = STATIC_DIR / "index.html"
     if not idx.exists():
-        return {"message": "VayuCast India API is live. Frontend build pending."}
+        return {"message": "AQI Forecaster API is live. Frontend build pending."}
     return FileResponse(str(idx))

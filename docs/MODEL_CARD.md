@@ -1,7 +1,7 @@
-# Model Card — VayuCast India v1.0
+# Model Card — AQI Forecaster v1.0
 
 ## 1. Overview & Intended Use
-**VayuCast India** is a real-world, strictly causal, spatio-temporal multi-horizon Air Quality Index (AQI) forecasting and intelligence system built exclusively on official **Central Pollution Control Board (CPCB)** continuous ambient air quality monitoring data (India, 2017–2026). No synthetic or mathematically estimated pollutant concentrations are used.
+**AQI Forecaster** is a real-world, strictly causal, spatio-temporal multi-horizon Air Quality Index (AQI) forecasting and intelligence system built exclusively on official **Central Pollution Control Board (CPCB)** continuous ambient air quality monitoring data (India, 2017–2026). No synthetic or mathematically estimated pollutant concentrations are used.
 
 - **Forecast Targets:** Official CPCB daily 4 p.m. IST city AQI at horizons `t+1d`, `t+3d`, and `t+7d` (regression + 80% Mondrian conformal prediction intervals), 6-class CPCB AQI category probabilities, exceedance alert probabilities (`≥201 Poor+`, `≥301 Very Poor+`, `≥401 Severe`), and short-horizon hourly city AQI (`+1h, +6h, +12h, +24h` for 40 major cities).
 - **Primary Use Cases:** Public health early warnings, city-level air-quality research, policy/meteorological counterfactual exploration, and statutory CPCB NAQI compliance verification.
@@ -48,7 +48,7 @@ Additional generalization check: **5-Fold GroupKFold by `city_key`** (strictly e
 | XGBoost (`hist`) | 13.918 | 0.8388 | 22.508 | 0.6363 | 25.717 | 0.5481 |
 | CatBoost (oblivious trees) | 13.794 | 0.8400 | 22.391 | 0.6342 | 25.200 | 0.5548 |
 | **VayuNet (PyTorch Conv1D+GRU+Attn)** | 14.952 | 0.8204 | 22.779 | 0.6166 | 25.448 | 0.5376 |
-| **VayuCast Convex Ensemble** | **13.659** | **0.8430** | **22.224** | **0.6375** | **25.026** | **0.5588** |
+| **AQI Forecaster Convex Ensemble** | **13.659** | **0.8430** | **22.224** | **0.6375** | **25.026** | **0.5588** |
 | *Skill vs Persistence* | **+27.1%** | — | **+15.4%** | — | **+18.4%** | — |
 
 - **Ensemble Blend Weights (fit strictly on Val 2025):**

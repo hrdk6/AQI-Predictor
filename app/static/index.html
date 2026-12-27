@@ -1,35 +1,96 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>VayuCast India — Spatio-Temporal AQI Intelligence</title>
+  <title>AQI Forecaster — India Spatio-Temporal Air Quality Intelligence</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/static/styles.css" />
   <script src="/static/vendor/echarts.min.js"></script>
 </head>
 <body>
+  <!-- Ambient Soft Atmospheric Sky -->
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+  </div>
+  <div class="ambient-grid" aria-hidden="true"></div>
+
   <div class="shell">
-    <!-- Top Header -->
+    <!-- Floating Glass Topbar -->
     <header class="topbar">
-      <div class="brand">
-        <div class="brand-mark">VC</div>
+      <div class="brand" id="brand-home" title="Back to National Map">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round">
+            <path class="wind-path p1" d="M3 8h11.5a2.5 2.5 0 1 0-2.4-3.2"/>
+            <path class="wind-path p2" d="M3 12.5h15.5a2.5 2.5 0 1 1-2.4 3.2"/>
+            <path class="wind-path p3" d="M3 17h7.5"/>
+          </svg>
+        </div>
         <div>
-          <h1>VayuCast India <span class="pill-live">CPCB 2017–2026</span></h1>
-          <p>Real-world spatio-temporal multi-horizon AQI forecasting • LightGBM + XGBoost + CatBoost + VayuNet (PyTorch)</p>
+          <h1>
+            <span class="brand-gradient">AQI Forecaster</span>
+            <span class="pill-live"><span class="live-dot"></span>CPCB 2017–2026</span>
+          </h1>
+          <p>Real-world India air quality intelligence • LightGBM + XGBoost + CatBoost + VayuNet (PyTorch)</p>
         </div>
       </div>
-      <nav class="nav-tabs" aria-label="Dashboard sections">
-        <button class="nav-btn active" data-tab="overview">National Map</button>
-        <button class="nav-btn" data-tab="forecast">Forecast Studio</button>
-        <button class="nav-btn" data-tab="hourly">Hourly &amp; Diurnal</button>
-        <button class="nav-btn" data-tab="simulate">What-If Simulator</button>
-        <button class="nav-btn" data-tab="naqi">CPCB NAQI Calc</button>
-        <button class="nav-btn" data-tab="mllab">ML Lab &amp; Drift</button>
-      </nav>
+      <div class="nav-wrap">
+        <nav class="nav-tabs" aria-label="Dashboard sections">
+          <div class="nav-indicator" id="nav-indicator"></div>
+          <button class="nav-btn active" data-tab="overview">National Map</button>
+          <button class="nav-btn" data-tab="forecast">Forecast Studio</button>
+          <button class="nav-btn" data-tab="hourly">Hourly &amp; Diurnal</button>
+          <button class="nav-btn" data-tab="simulate">What-If Lab</button>
+          <button class="nav-btn" data-tab="naqi">NAQI Calc</button>
+          <button class="nav-btn" data-tab="mllab">ML Lab &amp; Drift</button>
+        </nav>
+        <button class="theme-btn" id="theme-toggle" title="Toggle Light / Dark Sky" aria-label="Toggle theme">
+          <svg id="theme-icon-sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
+          </svg>
+          <svg id="theme-icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="display:none;">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z"/>
+          </svg>
+        </button>
+      </div>
     </header>
 
     <!-- TAB 1: NATIONAL OBSERVATORY & MAP -->
     <section id="tab-overview" class="tab-panel active">
+      <div class="hero-banner">
+        <div>
+          <div class="hero-eyebrow">India Real-World Air Observatory</div>
+          <h2>Calm clarity on India's air, 1 to 7 days ahead.</h2>
+          <p>Powered strictly by official Central Pollution Control Board readings across 327 cities — with calibrated 80% conformal uncertainty bands, exact TreeSHAP explanations, and zero synthetic data.</p>
+        </div>
+        <div class="hero-right">
+          <div class="quick-cities" aria-label="Quick city jump">
+            <button class="city-pill" data-jump="Delhi, Delhi">Delhi</button>
+            <button class="city-pill" data-jump="Mumbai, Maharashtra">Mumbai</button>
+            <button class="city-pill" data-jump="Bengaluru, Karnataka">Bengaluru</button>
+            <button class="city-pill" data-jump="Kolkata, West Bengal">Kolkata</button>
+            <button class="city-pill" data-jump="Chennai, Tamil Nadu">Chennai</button>
+            <button class="city-pill" data-jump="Jaipur, Rajasthan">Jaipur</button>
+          </div>
+          <div class="spectrum-wrap">
+            <div class="spectrum-bar"></div>
+            <div class="spectrum-labels">
+              <span>0 Good</span>
+              <span>100</span>
+              <span>200</span>
+              <span>300</span>
+              <span>400</span>
+              <span>500 Severe</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div class="kpi-grid" id="overview-kpis"></div>
 
       <div class="control-bar">
@@ -37,19 +98,19 @@
           <label for="map-date">Snapshot Date</label>
           <input type="date" id="map-date" min="2017-01-01" max="2026-11-30" value="2026-11-09" />
         </div>
-        <button class="btn" id="btn-map-latest">Latest (2026-11-30)</button>
-        <button class="btn" id="btn-map-diwali">Diwali+1 Spike (2026-11-09)</button>
-        <button class="btn" id="btn-map-monsoon">Monsoon Clean (2026-08-15)</button>
-        <button class="btn" id="btn-map-winter">Winter Peak (2026-01-10)</button>
-        <span class="card-subtitle" id="map-status" style="margin-left:auto;">Loading real CPCB network...</span>
+        <button class="btn" id="btn-map-latest">Latest (Nov 30)</button>
+        <button class="btn" id="btn-map-diwali">Diwali+1 Spike (Nov 9)</button>
+        <button class="btn" id="btn-map-monsoon">Monsoon Clean (Aug 15)</button>
+        <button class="btn" id="btn-map-winter">Winter Peak (Jan 10)</button>
+        <span class="card-subtitle" id="map-status" style="margin-left:auto;">Loading CPCB monitoring network...</span>
       </div>
 
       <div class="grid-2">
         <div class="card">
           <div class="card-header">
             <div>
-              <div class="card-title">India Real-World CPCB Monitoring Network</div>
-              <div class="card-subtitle">Exact verified station coordinates • Click any city dot to launch Forecast Studio</div>
+              <div class="card-title">India CPCB Monitoring Network</div>
+              <div class="card-subtitle">Verified station coordinates • Ripple beacons highlight top hotspots • Click any dot to forecast</div>
             </div>
             <div id="map-summary-pill" class="badge badge-low">—</div>
           </div>
@@ -59,7 +120,7 @@
           <div class="card">
             <div class="card-header">
               <div>
-                <div class="card-title">National CPCB Category Breakdown</div>
+                <div class="card-title">National Category Breakdown</div>
                 <div class="card-subtitle" id="bucket-donut-sub">Selected date distribution</div>
               </div>
             </div>
@@ -69,7 +130,7 @@
             <div class="card-header">
               <div>
                 <div class="card-title">Air-Shed Mean AQI (2024–2026)</div>
-                <div class="card-subtitle">Indo-Gangetic Plain vs coastal &amp; southern regimes</div>
+                <div class="card-subtitle">Indo-Gangetic Plain vs coastal &amp; southern air-sheds</div>
               </div>
             </div>
             <div id="chart-airshed-bar" class="chart-box-sm"></div>
@@ -82,7 +143,7 @@
           <div class="card-header">
             <div>
               <div class="card-title">Most Polluted Cities (2024–2026, ≥365 days)</div>
-              <div class="card-subtitle">Click a city to inspect its ML forecast &amp; SHAP drivers</div>
+              <div class="card-subtitle">Click any row to open its multi-horizon forecast &amp; SHAP breakdown</div>
             </div>
           </div>
           <div class="table-wrap"><table id="tbl-hotspots"></table></div>
@@ -121,7 +182,7 @@
         <div class="card">
           <div class="card-header">
             <div>
-              <div class="card-title">Multi-Horizon Forecast Fan (Ensemble + Conformal 80% Band)</div>
+              <div class="card-title">Multi-Horizon Forecast Fan (Conformal 80% Band)</div>
               <div class="card-subtitle" id="fc-fan-sub">Recent 60 observed days + t+1d, t+3d, t+7d trajectory vs actual future truth</div>
             </div>
           </div>
@@ -130,7 +191,7 @@
         <div class="card">
           <div class="card-header">
             <div>
-              <div class="card-title">Exact Local TreeSHAP Explanation (t+1d)</div>
+              <div class="card-title">Local TreeSHAP Attribution (t+1d)</div>
               <div class="card-subtitle" id="fc-shap-sub">Feature contributions pushing tomorrow's AQI up (+) or down (−)</div>
             </div>
           </div>
@@ -142,18 +203,18 @@
         <div class="card">
           <div class="card-header">
             <div>
-              <div class="card-title">t+1d Category Probabilities &amp; Exceedance Early Warnings</div>
+              <div class="card-title">Category Probabilities &amp; Exceedance Alerts (t+1d)</div>
               <div class="card-subtitle">Calibrated 6-class LightGBM classifier on real CPCB regimes</div>
             </div>
           </div>
           <div id="fc-alerts"></div>
-          <div id="chart-fc-probs" style="height:200px;margin-top:10px;"></div>
+          <div id="chart-fc-probs" style="height:205px;margin-top:10px;"></div>
         </div>
         <div class="card">
           <div class="card-header">
             <div>
-              <div class="card-title">Anchor-Day Atmospheric Snapshot (Verified Real Readings)</div>
-              <div class="card-subtitle">Measured pollutants, meteorology &amp; causal upwind neighbor signals</div>
+              <div class="card-title">Anchor-Day Atmospheric Snapshot</div>
+              <div class="card-subtitle">Verified pollutants, meteorology &amp; causal upwind neighbor signals</div>
             </div>
           </div>
           <div class="poll-grid" id="fc-snapshot"></div>
@@ -184,7 +245,7 @@
           <select id="hr-city" style="min-width:240px;"></select>
         </div>
         <button class="btn btn-primary" id="btn-hr-load">Load Hourly Intelligence</button>
-        <span class="card-subtitle" style="margin-left:auto;">Powered by 12.5M real CPCB hourly readings (2018–2026) + LightGBM 40-city hourly forecaster</span>
+        <span class="card-subtitle" style="margin-left:auto;">Powered by 12.5M real CPCB hourly readings (2018–2026) + 40-city LightGBM hourly forecaster</span>
       </div>
 
       <div class="grid-2-eq">
@@ -200,8 +261,8 @@
         <div class="card">
           <div class="card-header">
             <div>
-              <div class="card-title">Recent 72h Hourly AQI + Short-Horizon Forecast (+1h..+24h)</div>
-              <div class="card-subtitle" id="hr-fc-sub">Real latest hourly observations &amp; multi-step forecasts</div>
+              <div class="card-title">Recent 72h Hourly AQI + Short-Horizon Forecast</div>
+              <div class="card-subtitle" id="hr-fc-sub">Real latest hourly observations &amp; +1h to +24h predictions</div>
             </div>
           </div>
           <div id="chart-hourly-fc" class="chart-box"></div>
@@ -222,7 +283,7 @@
     <!-- TAB 4: WHAT-IF SIMULATOR -->
     <section id="tab-simulate" class="tab-panel">
       <div class="callout">
-        <strong>Causal Physical Counterfactual Simulator:</strong> Sliders perturb pollutants, meteorology, and upwind neighbor transport, recompute the exact statutory CPCB NAQI + physics ratios (stagnation index, inversion proxy, PM2.5/PM10 ratio), and run the actual trained 4-model ensemble across t+1d, t+3d, and t+7d.
+        <strong>Causal Counterfactual Simulator:</strong> Adjust emissions, weather, and upwind transport below to recompute statutory CPCB NAQI + physics ratios and run the actual trained 4-model ensemble across t+1d, t+3d, and t+7d.
       </div>
       <div class="control-bar">
         <div class="ctrl-group">
@@ -272,13 +333,13 @@
             <div class="slider-label"><span>Temperature Shift (Δ°C)</span><b id="sv-temp">0°C</b></div>
             <input type="range" id="sl-temp" min="-10" max="10" value="0" step="1" />
           </div>
-          <button class="btn btn-primary" id="btn-sim-run" style="width:100%;padding:10px;font-size:13px;">Run Counterfactual Ensemble</button>
+          <button class="btn btn-primary" id="btn-sim-run" style="width:100%;padding:11px;font-size:13px;">Run Counterfactual Ensemble</button>
         </div>
         <div class="card">
           <div class="card-header">
             <div>
               <div class="card-title">Baseline vs Counterfactual Forecast</div>
-              <div class="card-subtitle" id="sim-sub">Adjust controls and run simulation</div>
+              <div class="card-subtitle" id="sim-sub">Adjust controls and run simulation (scenario bars colored by CPCB severity)</div>
             </div>
           </div>
           <div id="chart-sim" class="chart-box"></div>
@@ -312,7 +373,7 @@
             <div class="field"><label>Ozone (µg/m³)</label><input type="number" id="nq-o3" value="42" min="0" max="1200" step="1" /></div>
             <div class="field"><label>NH₃ (µg/m³)</label><input type="number" id="nq-nh3" value="32" min="0" max="3000" step="1" /></div>
           </div>
-          <button class="btn btn-primary" id="btn-naqi-calc" style="width:100%;padding:10px;font-size:13px;">Compute Official CPCB NAQI</button>
+          <button class="btn btn-primary" id="btn-naqi-calc" style="width:100%;padding:11px;font-size:13px;">Compute Official CPCB NAQI</button>
           <div id="naqi-result-box" style="margin-top:16px;"></div>
         </div>
         <div class="card">
@@ -329,8 +390,8 @@
 
     <!-- TAB 6: ML LAB & DRIFT OBSERVATORY -->
     <section id="tab-mllab" class="tab-panel">
-      <div class="callout" id="drift-callout">
-        <strong>Forensic Data Audit Finding:</strong> Strict chronological splits (Train ≤ 2024, Val/Conformal = 2025, Untouched Test = 2026) revealed a genuine CPCB 2026 portal-revamp shift on CO, Wind Speed, and Rainfall reporting — explicitly tracked in the PSI Drift Observatory below.
+      <div class="callout">
+        <strong>Forensic Data Audit Finding:</strong> Strict chronological splits (Train ≤ 2024, Val/Conformal = 2025, Untouched Test = 2026) uncovered a genuine CPCB 2026 portal-revamp shift on CO, Wind Speed, and Rainfall reporting — explicitly tracked in the PSI Drift Observatory below.
       </div>
 
       <div class="kpi-grid" id="ml-kpis"></div>
@@ -355,7 +416,7 @@
         <div class="card">
           <div class="card-header">
             <div>
-              <div class="card-title">Progressive Feature-Group Ablation (t+1d, 2026 Test)</div>
+              <div class="card-title">Progressive Feature-Group Ablation (t+1d)</div>
               <div class="card-subtitle">Measured MAE improvement added by each domain-engineering block</div>
             </div>
           </div>
@@ -364,7 +425,7 @@
         <div class="card">
           <div class="card-header">
             <div>
-              <div class="card-title">Exact TreeSHAP Global Drivers (Top 18, t+1d)</div>
+              <div class="card-title">Global TreeSHAP Drivers (Top 18, t+1d)</div>
               <div class="card-subtitle">Mean |SHAP| impact in AQI points across 5,000 test observations</div>
             </div>
           </div>
@@ -376,8 +437,8 @@
         <div class="card">
           <div class="card-header">
             <div>
-              <div class="card-title">Mondrian Conformal 80% Coverage by Air-Shed (2026 Test)</div>
-              <div class="card-subtitle">Guarantees well-calibrated uncertainty across dusty, coastal &amp; IGP regimes</div>
+              <div class="card-title">Mondrian Conformal 80% Coverage by Air-Shed</div>
+              <div class="card-subtitle">Well-calibrated uncertainty across dusty, coastal &amp; Indo-Gangetic regimes</div>
             </div>
           </div>
           <div id="chart-conformal" class="chart-box"></div>
@@ -385,8 +446,8 @@
         <div class="card">
           <div class="card-header">
             <div>
-              <div class="card-title">2024 vs 2026 Distribution Shift (PSI, Matched Jan–Nov)</div>
-              <div class="card-subtitle">Separates real air-quality changes from CPCB 2026 portal instrumentation shifts</div>
+              <div class="card-title">2024 vs 2026 Distribution Shift (PSI, Jan–Nov)</div>
+              <div class="card-subtitle">Separates real air-quality trends from CPCB 2026 portal instrumentation shifts</div>
             </div>
           </div>
           <div id="chart-drift" class="chart-box"></div>
@@ -407,7 +468,7 @@
         <div class="card-header">
           <div>
             <div class="card-title">Publication-Grade Diagnostic Figure Gallery</div>
-            <div class="card-subtitle">Generated directly from real CPCB data &amp; trained model evaluations</div>
+            <div class="card-subtitle">Generated directly from verified CPCB data &amp; trained model evaluations</div>
           </div>
         </div>
         <div class="gallery-grid" id="fig-gallery"></div>
@@ -415,8 +476,8 @@
     </section>
 
     <footer class="footer">
-      <span>Source: Official Central Pollution Control Board (CPCB) India via <b>Vonter/india-cpcb-aqi</b> (ODbL, updated Dec 2026) &amp; <b>saketlab/vayuayanR</b> verified station directory. Zero synthetic data.</span>
-      <span>VayuCast India v1.0 • Strict chronological &amp; zero-shot spatial validation</span>
+      <span>Data: Official Central Pollution Control Board (CPCB) India via <b>Vonter/india-cpcb-aqi</b> (ODbL, updated Dec 2026) &amp; <b>saketlab/vayuayanR</b> station directory. Zero synthetic data.</span>
+      <span><b>AQI Forecaster</b> • Strict chronological &amp; zero-shot spatial validation</span>
     </footer>
   </div>
 

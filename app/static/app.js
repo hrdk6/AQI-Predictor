@@ -1,4 +1,5 @@
-/* VayuCast India Interactive Frontend — Zero External CDN Dependencies */
+/* AQI Forecaster — Interactive Atmospheric Frontend
+   Dual Twilight/Morning themes • Sliding tab indicator • Count-up metrics • Animated ECharts */
 
 const state = {
   overview: null,
@@ -8,16 +9,61 @@ const state = {
   currentHz: "h1",
   selectedCity: "Delhi, Delhi",
   mapGeoLoaded: false,
+  lastMapDate: "2026-11-09",
+  lastForecast: null,
+  lastHistory: null,
+  lastHourly: null,
+  lastSim: null,
+  lastNaqi: null,
 };
 
+// Eye-pleasing, slightly softened CPCB-faithful severity palette
 const AQI_COLORS = {
-  Good: "#00B050",
-  Satisfactory: "#92D050",
-  Moderate: "#FFC000",
-  Poor: "#FF9900",
-  "Very Poor": "#FF0000",
-  Severe: "#C00000",
+  Good: "#10b981",
+  Satisfactory: "#84cc16",
+  Moderate: "#eab308",
+  Poor: "#f97316",
+  "Very Poor": "#ef4444",
+  Severe: "#be123c",
 };
+
+function isLight() {
+  return document.documentElement.getAttribute("data-theme") === "light";
+}
+
+function chartTheme() {
+  const light = isLight();
+  return {
+    text: light ? "#0f1c2e" : "#eef3f9",
+    muted: light ? "#4b607a" : "#9fb0c7",
+    dim: light ? "#7388a1" : "#6e829e",
+    grid: light ? "rgba(15, 23, 42, 0.08)" : "rgba(148, 163, 184, 0.11)",
+    tooltipBg: light ? "rgba(255, 255, 255, 0.96)" : "rgba(13, 21, 37, 0.94)",
+    tooltipBorder: light ? "rgba(15, 23, 42, 0.12)" : "rgba(148, 163, 184, 0.22)",
+    mapFill: light ? "#dbeafe" : "#15233b",
+    mapBorder: light ? "#94a3b8" : "#2f4466",
+    mapHover: light ? "#bfdbfe" : "#1e3252",
+    accent: light ? "#0284c7" : "#63c5f7",
+    iris: light ? "#6366f1" : "#a5b4fc",
+    mint: light ? "#059669" : "#34d399",
+    coral: light ? "#e11d48" : "#fb7185",
+    amber: light ? "#d97706" : "#fbbf24",
+    obsLine: light ? "#1e293b" : "#e2e8f0",
+    confBand: light ? "rgba(2, 132, 199, 0.20)" : "rgba(99, 197, 247, 0.24)",
+  };
+}
+
+function tooltipStyle() {
+  const t = chartTheme();
+  return {
+    backgroundColor: t.tooltipBg,
+    borderColor: t.tooltipBorder,
+    borderWidth: 1,
+    padding: [10, 12],
+    textStyle: { color: t.text, fontSize: 12, fontFamily: "Plus Jakarta Sans, system-ui, sans-serif" },
+    extraCssText: "backdrop-filter:blur(12px);border-radius:12px;box-shadow:0 12px 28px rgba(0,0,0,0.22);",
+  };
+}
 
 function fmt(v, d = 1) {
   if (v === null || v === undefined || Number.isNaN(Number(v))) return "—";
@@ -29,9 +75,30 @@ function fmtInt(v) {
   return Math.round(Number(v)).toLocaleString("en-IN");
 }
 
+function animateNumber(el, target, opts = {}) {
+  const { decimals = 0, prefix = "", suffix = "", duration = 700, indian = false } = opts;
+  if (!el || !Number.isFinite(Number(target))) return;
+  const end = Number(target);
+  const start = 0;
+  const t0 = performance.now();
+  const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduced) {
+    el.textContent = prefix + (indian ? Math.round(end).toLocaleString("en-IN") : end.toFixed(decimals)) + suffix;
+    return;
+  }
+  function tick(now) {
+    const p = Math.min(1, (now - t0) / duration);
+    const eased = 1 - Math.pow(1 - p, 3);
+    const val = start + (end - start) * eased;
+    el.textContent = prefix + (indian ? Math.round(val).toLocaleString("en-IN") : val.toFixed(decimals)) + suffix;
+    if (p < 1) requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+}
+
 function bucketBadge(name, color) {
-  const c = color || AQI_COLORS[name] || "#64748b";
-  return `<span class="badge" style="background:${c}22;color:${c};border:1px solid ${c}55;"><span class="badge-dot" style="background:${c};"></span>${name || "N/A"}</span>`;
+  const c = AQI_COLORS[name] || color || "#64748b";
+  return `<span class="badge" style="background:${c}20;color:${c};border:1px solid ${c}4d;"><span class="badge-dot" style="background:${c};"></span>${name || "N/A"}</span>`;
 }
 
 function getChart(id) {
@@ -49,7 +116,36 @@ function resizeAllCharts() {
   });
 }
 
-window.addEventListener("resize", resizeAllCharts);
+window.addEventListener("resize", () => {
+  resizeAllCharts();
+  moveNavIndicator();
+});
+
+function moveNavIndicator() {
+  const active = document.querySelector(".nav-btn.active");
+  const ind = document.getElementById("nav-indicator");
+  if (!active || !ind) return;
+  ind.style.width = `${active.offsetWidth}px`;
+  ind.style.transform = `translate3d(${active.offsetLeft - 4}px, 0, 0)`;
+  ind.style.opacity = "1";
+}
+
+function applyTheme(theme) {
+  document.documentElement.setAttribute("data-theme", theme);
+  localStorage.setItem("aqi_forecaster_theme", theme);
+  document.getElementById("theme-icon-sun").style.display = theme === "dark" ? "block" : "none";
+  document.getElementById("theme-icon-moon").style.display = theme === "light" ? "block" : "none";
+  // Re-render live charts cleanly to match new theme
+  if (state.overview) {
+    renderOverviewSideTables();
+    if (state.lastMapData) renderMapAndDonut(state.lastMapData);
+    if (state.lastForecast && state.lastHistory) renderForecastViews(state.lastForecast, state.lastHistory);
+    if (state.lastHourly) renderHourlyViews(state.lastHourly);
+    if (state.lastSim) renderSimViews(state.lastSim);
+    if (state.lastNaqi) renderNaqiViews(state.lastNaqi);
+    if (state.mlLabLoaded) renderMLLabCharts();
+  }
+}
 
 async function apiGet(url) {
   const r = await fetch(url);
@@ -70,7 +166,8 @@ async function apiPost(url, body) {
 function switchTab(tab) {
   document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
   document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${tab}`));
-  setTimeout(resizeAllCharts, 60);
+  moveNavIndicator();
+  setTimeout(resizeAllCharts, 70);
   if (tab === "forecast" && !state.forecastLoaded) loadForecastStudio();
   if (tab === "hourly" && !state.hourlyLoaded) loadHourlyTab();
   if (tab === "simulate" && !state.simLoaded) runSimulation();
@@ -88,19 +185,39 @@ function jumpToCity(cityKey) {
   switchTab("forecast");
 }
 
-function setAuraColor(hex) {
-  if (!hex || !hex.startsWith("#")) return;
-  const r = parseInt(hex.slice(1, 3), 16);
-  const g = parseInt(hex.slice(3, 5), 16);
-  const b = parseInt(hex.slice(5, 7), 16);
-  document.documentElement.style.setProperty("--aura-color", `rgba(${r},${g},${b},0.13)`);
+function setAtmosphereTint(categoryName) {
+  const root = document.documentElement;
+  const palettes = {
+    Good: ["rgba(16,185,129,0.16)", "rgba(56,189,248,0.12)", "rgba(45,212,191,0.10)"],
+    Satisfactory: ["rgba(132,204,22,0.14)", "rgba(56,189,248,0.11)", "rgba(45,212,191,0.09)"],
+    Moderate: ["rgba(234,179,8,0.13)", "rgba(99,197,247,0.10)", "rgba(165,180,252,0.09)"],
+    Poor: ["rgba(249,115,22,0.14)", "rgba(251,191,36,0.09)", "rgba(165,180,252,0.08)"],
+    "Very Poor": ["rgba(239,68,68,0.14)", "rgba(249,115,22,0.09)", "rgba(165,180,252,0.07)"],
+    Severe: ["rgba(190,18,60,0.16)", "rgba(239,68,68,0.10)", "rgba(129,140,248,0.07)"],
+  };
+  const p = palettes[categoryName];
+  if (!p) return;
+  root.style.setProperty("--aura-1", p[0]);
+  root.style.setProperty("--aura-2", p[1]);
+  root.style.setProperty("--aura-3", p[2]);
 }
 
 /* ---------------- INIT ---------------- */
 async function init() {
+  const savedTheme = localStorage.getItem("aqi_forecaster_theme") || "dark";
+  document.documentElement.setAttribute("data-theme", savedTheme);
+  document.getElementById("theme-icon-sun").style.display = savedTheme === "dark" ? "block" : "none";
+  document.getElementById("theme-icon-moon").style.display = savedTheme === "light" ? "block" : "none";
+
   document.querySelectorAll(".nav-btn").forEach((btn) => {
     btn.addEventListener("click", () => switchTab(btn.dataset.tab));
   });
+  document.getElementById("brand-home").addEventListener("click", () => switchTab("overview"));
+  document.getElementById("theme-toggle").addEventListener("click", () => applyTheme(isLight() ? "dark" : "light"));
+  document.querySelectorAll(".city-pill").forEach((btn) => {
+    btn.addEventListener("click", () => jumpToCity(btn.dataset.jump));
+  });
+  requestAnimationFrame(moveNavIndicator);
 
   const [overview, citiesRes, benchmarks] = await Promise.all([
     apiGet("/api/overview"),
@@ -117,6 +234,7 @@ async function init() {
   await ensureIndiaGeo();
   await loadMapSnapshot(document.getElementById("map-date").value);
   bindEvents();
+  requestAnimationFrame(moveNavIndicator);
 }
 
 function populateCitySelectors() {
@@ -166,90 +284,80 @@ function renderOverviewKPIs() {
   const rec = audit.cpcb_naqi_reconciliation || {};
 
   const kpis = [
-    {
-      label: "Verified CPCB City-Days",
-      value: fmtInt(ps.rows),
-      sub: `${ps.date_min || ""} to ${ps.date_max || ""} • 0 synthetic`,
-    },
-    {
-      label: "National Network Coverage",
-      value: `${geo.total_aqi_cities || 0} cities`,
-      sub: `${geo.total_stations_raw || 0} stations • ${geo.total_states || 0} states/UTs`,
-    },
-    {
-      label: "Hourly Real Readings",
-      value: `${((hs.total_valid_hourly_readings || 0) / 1e6).toFixed(1)}M`,
-      sub: `${hs.date_min || ""} – ${hs.date_max || ""} (IST)`,
-    },
-    {
-      label: "2026 Test MAE (t+1d Ensemble)",
-      value: `${fmt(h1.mae, 2)}`,
-      sub: `vs Pers ${fmt(h1p.mae, 2)} • <span class="up">+${fmt(h1.mae_skill_vs_pers_pct, 1)}% skill</span> • R²=${fmt(h1.r2, 3)}`,
-    },
-    {
-      label: "Conformal 80% Coverage",
-      value: `${fmt(conf.calibrated_coverage_pct, 1)}%`,
-      sub: `Raw ${fmt(conf.raw_quantile_coverage_pct, 1)}% • Width ±${fmt((conf.mean_interval_width || 0) / 2, 1)} AQI`,
-    },
-    {
-      label: "Statutory NAQI Audit",
-      value: `r = ${fmt(rec.pearson_r, 3)}`,
-      sub: `Median err ${fmt(rec.median_ae, 1)} • ${fmt((rec.within_1_bucket_acc || 0) * 100, 1)}% ±1 bucket`,
-    },
+    { label: "Verified CPCB City-Days", val: ps.rows, anim: { indian: true }, sub: `${ps.date_min || ""} → ${ps.date_max || ""}` },
+    { label: "Network Coverage", val: geo.total_aqi_cities, anim: { suffix: " cities" }, sub: `${geo.total_stations_raw || 0} stations • ${geo.total_states || 0} states` },
+    { label: "Hourly Readings", val: (hs.total_valid_hourly_readings || 0) / 1e6, anim: { decimals: 1, suffix: "M" }, sub: `${hs.date_min || ""} – ${hs.date_max || ""}` },
+    { label: "2026 Test MAE (t+1d)", val: h1.mae, anim: { decimals: 2 }, sub: `vs Pers ${fmt(h1p.mae, 2)} • <span class="up">+${fmt(h1.mae_skill_vs_pers_pct, 1)}%</span>` },
+    { label: "Conformal 80% Cov.", val: conf.calibrated_coverage_pct, anim: { decimals: 1, suffix: "%" }, sub: `Width ±${fmt((conf.mean_interval_width || 0) / 2, 1)} AQI` },
+    { label: "Statutory NAQI Audit", val: rec.pearson_r, anim: { decimals: 3, prefix: "r = " }, sub: `${fmt((rec.within_1_bucket_acc || 0) * 100, 1)}% within ±1 bucket` },
   ];
   document.getElementById("overview-kpis").innerHTML = kpis
     .map(
-      (k) => `<div class="card kpi-card">
+      (k, i) => `<div class="card kpi-card">
         <div class="kpi-label">${k.label}</div>
-        <div class="kpi-value">${k.value}</div>
+        <div class="kpi-value" id="ov-kpi-${i}">—</div>
         <div class="kpi-sub">${k.sub}</div>
       </div>`
     )
     .join("");
+  kpis.forEach((k, i) => animateNumber(document.getElementById(`ov-kpi-${i}`), k.val, { ...k.anim, duration: 760 + i * 70 }));
 }
 
 async function loadMapSnapshot(dateStr) {
-  document.getElementById("map-status").textContent = "Querying snapshot...";
+  state.lastMapDate = dateStr;
+  document.getElementById("map-status").textContent = "Loading snapshot...";
   const snap = await apiGet(`/api/map${dateStr ? `?date=${dateStr}` : ""}`);
+  state.lastMapData = snap;
+  renderMapAndDonut(snap);
+}
+
+function renderMapAndDonut(snap) {
+  const t = chartTheme();
   document.getElementById("map-status").textContent = `${snap.n_cities} active cities • Mean AQI ${fmt(snap.national_mean_aqi, 1)} • Peak: ${snap.national_max ? `${snap.national_max.name} (${snap.national_max.aqi})` : "—"}`;
   const pill = document.getElementById("map-summary-pill");
   const m = snap.national_mean_aqi || 0;
-  const col = m <= 50 ? "#00B050" : m <= 100 ? "#92D050" : m <= 200 ? "#FFC000" : m <= 300 ? "#FF9900" : "#FF0000";
-  pill.style.cssText = `background:${col}22;color:${col};border:1px solid ${col}55;`;
+  const cat = m <= 50 ? "Good" : m <= 100 ? "Satisfactory" : m <= 200 ? "Moderate" : m <= 300 ? "Poor" : "Very Poor";
+  const col = AQI_COLORS[cat];
+  pill.style.cssText = `background:${col}20;color:${col};border:1px solid ${col}4d;`;
   pill.textContent = `National Mean ${fmt(m, 0)}`;
   document.getElementById("bucket-donut-sub").textContent = `Snapshot: ${snap.date} (${snap.n_cities} cities)`;
 
   const mapCh = getChart("chart-india-map");
-  const dataPts = snap.points.map((p) => ({
-    name: p.name,
-    value: [p.lon, p.lat, p.aqi],
-    city_key: p.city_key,
-    state: p.state,
-    airshed: p.airshed,
-    category: p.category,
-    dominant: p.dominant,
-    pm25: p.pm25,
-    pm10: p.pm10,
-    wind_speed: p.wind_speed,
-    itemStyle: { color: p.color, shadowBlur: p.aqi >= 300 ? 12 : 4, shadowColor: p.color },
-  }));
+  const dataPts = snap.points.map((p) => {
+    const c = AQI_COLORS[p.category] || p.color;
+    return {
+      name: p.name,
+      value: [p.lon, p.lat, p.aqi],
+      city_key: p.city_key,
+      state: p.state,
+      airshed: p.airshed,
+      category: p.category,
+      dominant: p.dominant,
+      pm25: p.pm25,
+      pm10: p.pm10,
+      wind_speed: p.wind_speed,
+      itemStyle: { color: c, borderColor: isLight() ? "#ffffff" : "#0b1220", borderWidth: 0.7 },
+    };
+  });
+  // Gently ripple top 8 highest-AQI hotspot cities
+  const topHotspots = [...dataPts].sort((a, b) => b.value[2] - a.value[2]).slice(0, 8);
 
   mapCh.setOption(
     {
+      animationDuration: 650,
+      animationEasing: "cubicOut",
       tooltip: {
+        ...tooltipStyle(),
         trigger: "item",
-        backgroundColor: "#0f172a",
-        borderColor: "#334155",
-        textStyle: { color: "#f1f5f9", fontSize: 12 },
         formatter: (params) => {
           const d = params.data;
           if (!d) return params.name;
-          return `<b>${d.name}</b> <span style="color:#94a3b8">(${d.state})</span><br/>
-            AQI: <b style="color:${d.itemStyle.color}">${d.value[2]}</b> (${d.category})<br/>
-            Dominant: <b>${d.dominant || "—"}</b> • Air-shed: ${d.airshed}<br/>
+          return `<div style="font-weight:700;font-size:13px;margin-bottom:4px;">${d.name} <span style="color:${t.muted};font-weight:500;">${d.state}</span></div>
+            AQI: <b style="color:${d.itemStyle.color};font-size:14px;">${d.value[2]}</b> (${d.category})<br/>
+            Dominant: <b>${d.dominant || "—"}</b> • ${d.airshed}<br/>
             PM2.5: ${fmt(d.pm25, 1)} • PM10: ${fmt(d.pm10, 1)} µg/m³<br/>
-            Wind: ${fmt(d.wind_speed, 1)} m/s<br/>
-            <span style="color:#38bdf8">Click to open Forecast Studio →</span>`;
+            Wind: ${fmt(d.wind_speed, 1)} m/s
+            <div style="color:${t.accent};margin-top:5px;font-weight:600;">Click to open Forecast Studio →</div>`;
         },
       },
       geo: state.mapGeoLoaded
@@ -258,15 +366,8 @@ async function loadMapSnapshot(dateStr) {
             roam: true,
             zoom: 1.18,
             center: [81.0, 22.2],
-            itemStyle: {
-              areaColor: "#111c33",
-              borderColor: "#334155",
-              borderWidth: 0.9,
-            },
-            emphasis: {
-              itemStyle: { areaColor: "#1e293b" },
-              label: { show: false },
-            },
+            itemStyle: { areaColor: t.mapFill, borderColor: t.mapBorder, borderWidth: 0.9 },
+            emphasis: { itemStyle: { areaColor: t.mapHover }, label: { show: false } },
           }
         : undefined,
       series: [
@@ -275,9 +376,19 @@ async function loadMapSnapshot(dateStr) {
           type: "scatter",
           coordinateSystem: state.mapGeoLoaded ? "geo" : undefined,
           data: dataPts,
-          symbolSize: (val) => Math.max(6, Math.min(20, 4 + (val[2] || 0) / 28)),
+          symbolSize: (val) => Math.max(6.5, Math.min(18, 4.5 + (val[2] || 0) / 30)),
           encode: { value: 2 },
-          emphasis: { scale: 1.6 },
+          emphasis: { scale: 1.55 },
+        },
+        {
+          name: "Peak Hotspots",
+          type: "effectScatter",
+          coordinateSystem: state.mapGeoLoaded ? "geo" : undefined,
+          data: topHotspots,
+          symbolSize: (val) => Math.max(10, Math.min(20, 6 + (val[2] || 0) / 30)),
+          showEffectOn: "render",
+          rippleEffect: { brushType: "stroke", scale: 3.1, period: 5.5 },
+          zlevel: 2,
         },
       ],
     },
@@ -292,49 +403,57 @@ async function loadMapSnapshot(dateStr) {
   const donutCh = getChart("chart-bucket-donut");
   const dData = Object.entries(snap.bucket_counts || {})
     .filter(([, v]) => v > 0)
-    .map(([k, v]) => ({ name: k, value: v, itemStyle: { color: AQI_COLORS[k] } }));
+    .map(([k, v]) => ({ name: k, value: v, itemStyle: { color: AQI_COLORS[k], borderRadius: 6, borderColor: isLight() ? "#fff" : "#121c2e", borderWidth: 2 } }));
   donutCh.setOption({
-    tooltip: { trigger: "item", backgroundColor: "#0f172a", borderColor: "#334155", textStyle: { color: "#f1f5f9" } },
-    legend: { right: 0, top: "center", orient: "vertical", textStyle: { color: "#cbd5e1", fontSize: 11 } },
+    animationDuration: 700,
+    tooltip: { ...tooltipStyle(), trigger: "item" },
+    legend: { right: 4, top: "center", orient: "vertical", textStyle: { color: t.muted, fontSize: 11.5 } },
     series: [
       {
         type: "pie",
-        radius: ["48%", "76%"],
+        radius: ["50%", "78%"],
         center: ["36%", "50%"],
         label: { show: false },
+        emphasis: { scale: true, scaleSize: 6 },
         data: dData,
       },
     ],
-  });
+  }, true);
 }
 
 function renderOverviewSideTables() {
+  const t = chartTheme();
   const eda = state.overview.eda || {};
   const air = (eda.airshed_stats_2024_2026 || []).slice().reverse();
   const airCh = getChart("chart-airshed-bar");
   airCh.setOption({
-    tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, backgroundColor: "#0f172a", borderColor: "#334155", textStyle: { color: "#f1f5f9" } },
-    grid: { left: 100, right: 20, top: 10, bottom: 26 },
-    xAxis: { type: "value", axisLabel: { color: "#94a3b8" }, splitLine: { lineStyle: { color: "#1e293b" } } },
-    yAxis: { type: "category", data: air.map((a) => a.airshed), axisLabel: { color: "#cbd5e1", fontSize: 10.5 } },
+    animationDuration: 700,
+    tooltip: { ...tooltipStyle(), trigger: "axis", axisPointer: { type: "shadow" } },
+    grid: { left: 102, right: 20, top: 10, bottom: 26 },
+    xAxis: { type: "value", axisLabel: { color: t.muted }, splitLine: { lineStyle: { color: t.grid } } },
+    yAxis: { type: "category", data: air.map((a) => a.airshed), axisLabel: { color: t.text, fontSize: 10.5 } },
     series: [
       {
         type: "bar",
+        barWidth: "62%",
         data: air.map((a) => ({
           value: a.mean_aqi,
-          itemStyle: { color: a.mean_aqi >= 150 ? "#ef4444" : a.mean_aqi >= 100 ? "#f59e0b" : "#38bdf8", borderRadius: [0, 5, 5, 0] },
+          itemStyle: {
+            color: a.mean_aqi >= 150 ? AQI_COLORS["Very Poor"] : a.mean_aqi >= 100 ? AQI_COLORS.Poor : t.accent,
+            borderRadius: [0, 7, 7, 0],
+          },
         })),
       },
     ],
-  });
+  }, true);
 
   const makeTable = (elId, rows) => {
-    const html = `<thead><tr><th>#</th><th>City</th><th>Air-Shed</th><th>Mean AQI</th><th>P95</th><th>Mean PM2.5</th></tr></thead><tbody>` +
+    const html = `<thead><tr><th>#</th><th>City</th><th>Air-Shed</th><th>Mean AQI</th><th>P95</th><th>PM2.5</th></tr></thead><tbody>` +
       rows
         .map(
           (r, i) => `<tr class="clickable" data-ck="${r.city_key}">
-            <td>${i + 1}</td>
-            <td><b>${r.display_name}</b> <span style="color:#64748b">${r.state}</span></td>
+            <td style="color:${t.dim}">${i + 1}</td>
+            <td><b>${r.display_name}</b> <span style="color:${t.dim};font-size:11px;">${r.state}</span></td>
             <td>${r.airshed}</td>
             <td><b>${fmt(r.mean_aqi, 1)}</b></td>
             <td>${fmt(r.p95_aqi, 0)}</td>
@@ -356,32 +475,41 @@ async function loadForecastStudio() {
   const ck = document.getElementById("fc-city").value || state.selectedCity;
   state.selectedCity = ck;
   const dateVal = document.getElementById("fc-date").value;
+  document.getElementById("fc-hero-strip").innerHTML = `<div class="card skeleton" style="height:155px;"></div>`.repeat(4);
+
   const [fc, hist] = await Promise.all([
     apiGet(`/api/city/${encodeURIComponent(ck)}/forecast${dateVal ? `?date=${dateVal}` : ""}`),
     apiGet(`/api/city/${encodeURIComponent(ck)}/history?days=365`),
   ]);
   state.forecastLoaded = true;
+  state.lastForecast = fc;
+  state.lastHistory = hist;
   if (!dateVal) document.getElementById("fc-date").value = fc.anchor_date;
-  setAuraColor(fc.anchor_color);
+  setAtmosphereTint(fc.anchor_category);
+  renderForecastViews(fc, hist);
+}
 
-  // Hero strip: Anchor + h=1, 3, 7
-  const anchorCard = `<div class="card hz-card" style="--hz-color:${fc.anchor_color}">
+function renderForecastViews(fc, hist) {
+  const t = chartTheme();
+  const aCol = AQI_COLORS[fc.anchor_category] || fc.anchor_color;
+  const anchorCard = `<div class="card hz-card" style="--hz-color:${aCol}">
       <div class="kpi-label">Observed Anchor • ${fc.anchor_date}</div>
-      <div class="hz-big" style="color:${fc.anchor_color}">${fmt(fc.anchor_aqi, 0)}</div>
-      <div>${bucketBadge(fc.anchor_category, fc.anchor_color)} <span class="card-subtitle">Dom: <b>${fc.dominant_pollutant || "—"}</b></span></div>
-      <div class="advisory-box">${fc.display_name}, ${fc.state} • Air-shed: <b>${fc.airshed}</b><br/>CPCB 4 p.m. IST Verified Reading</div>
+      <div class="hz-big" id="fc-anc-num" style="color:${aCol}">—</div>
+      <div>${bucketBadge(fc.anchor_category, aCol)} <span class="card-subtitle">Dom: <b>${fc.dominant_pollutant || "—"}</b></span></div>
+      <div class="advisory-box">${fc.display_name}, ${fc.state} • <b>${fc.airshed}</b><br/>CPCB 4 p.m. IST verified reading</div>
     </div>`;
 
   const hzCards = fc.forecasts
-    .map((f) => {
+    .map((f, idx) => {
+      const col = AQI_COLORS[f.category] || f.color;
       const actualBadge =
         f.actual_aqi !== null && f.actual_aqi !== undefined
-          ? `<div style="font-size:11px;margin-top:4px;color:#cbd5e1;">Actual: <b>${fmt(f.actual_aqi, 0)}</b> • Err: <b>${fmt(f.abs_error, 1)}</b></div>`
-          : `<div style="font-size:11px;margin-top:4px;color:#64748b;">Forward forecast</div>`;
-      return `<div class="card hz-card" style="--hz-color:${f.color}">
+          ? `<div style="font-size:11px;margin-top:4px;color:${t.muted};">Actual: <b style="color:${t.text}">${fmt(f.actual_aqi, 0)}</b> • Err: <b style="color:${t.text}">${fmt(f.abs_error, 1)}</b></div>`
+          : `<div style="font-size:11px;margin-top:4px;color:${t.dim};">Forward forecast</div>`;
+      return `<div class="card hz-card" style="--hz-color:${col}">
         <div class="kpi-label">t+${f.horizon_days}d Forecast • ${f.target_date}</div>
-        <div class="hz-big" style="color:${f.color}">${fmt(f.ensemble_aqi, 0)}</div>
-        <div>${bucketBadge(f.category, f.color)}</div>
+        <div class="hz-big" id="fc-hz-num-${idx}" style="color:${col}">—</div>
+        <div>${bucketBadge(f.category, col)}</div>
         <div class="card-subtitle">80% Conformal: <b>[${fmt(f.conformal_lo80, 0)}, ${fmt(f.conformal_hi80, 0)}]</b></div>
         ${actualBadge}
         <div class="hz-models">
@@ -394,14 +522,15 @@ async function loadForecastStudio() {
     })
     .join("");
   document.getElementById("fc-hero-strip").innerHTML = anchorCard + hzCards;
+  animateNumber(document.getElementById("fc-anc-num"), fc.anchor_aqi, { decimals: 0, duration: 550 });
+  fc.forecasts.forEach((f, idx) => animateNumber(document.getElementById(`fc-hz-num-${idx}`), f.ensemble_aqi, { decimals: 0, duration: 650 + idx * 100 }));
 
-  // Fan Chart (last 60 days up to anchor + forecast horizons!)
+  // Fan Chart
   const anchorMs = new Date(fc.anchor_date).getTime();
-  const h60 = hist.recent_history
-    .filter((r) => {
-      const ms = new Date(r.date).getTime();
-      return ms <= anchorMs && ms >= anchorMs - 60 * 86400 * 1000;
-    });
+  const h60 = hist.recent_history.filter((r) => {
+    const ms = new Date(r.date).getTime();
+    return ms <= anchorMs && ms >= anchorMs - 60 * 86400 * 1000;
+  });
   const datesSet = new Set(h60.map((r) => r.date));
   fc.forecasts.forEach((f) => datesSet.add(f.target_date));
   const xDates = [...datesSet].sort();
@@ -414,58 +543,54 @@ async function loadForecastStudio() {
   const loBand = xDates.map((d) => (d === fc.anchor_date ? fc.anchor_aqi : fcMap[d] ? fcMap[d].conformal_lo80 : null));
   const bandSpan = xDates.map((d) => (d === fc.anchor_date ? 0 : fcMap[d] ? fcMap[d].conformal_hi80 - fcMap[d].conformal_lo80 : null));
 
-  const fanCh = getChart("chart-fc-fan");
-  fanCh.setOption({
-    tooltip: { trigger: "axis", backgroundColor: "#0f172a", borderColor: "#334155", textStyle: { color: "#f1f5f9", fontSize: 12 } },
-    legend: { top: 2, textStyle: { color: "#cbd5e1", fontSize: 11 } },
-    grid: { left: 54, right: 20, top: 48, bottom: 32 },
-    xAxis: { type: "category", data: xDates, axisLabel: { color: "#94a3b8", fontSize: 10.5 } },
-    yAxis: { type: "value", name: "AQI", nameLocation: "middle", nameGap: 36, nameTextStyle: { color: "#94a3b8" }, splitLine: { lineStyle: { color: "#1e293b" } }, axisLabel: { color: "#94a3b8" } },
+  getChart("chart-fc-fan").setOption({
+    animationDuration: 750,
+    tooltip: { ...tooltipStyle(), trigger: "axis" },
+    legend: { top: 2, textStyle: { color: t.muted, fontSize: 11 } },
+    grid: { left: 56, right: 20, top: 48, bottom: 32 },
+    xAxis: { type: "category", data: xDates, axisLabel: { color: t.muted, fontSize: 10.5 } },
+    yAxis: { type: "value", name: "AQI", nameLocation: "middle", nameGap: 38, nameTextStyle: { color: t.muted }, splitLine: { lineStyle: { color: t.grid } }, axisLabel: { color: t.muted } },
     series: [
-      { name: "Observed AQI", type: "line", data: obsLine, smooth: 0.2, lineStyle: { color: "#e2e8f0", width: 2.2 }, itemStyle: { color: "#e2e8f0" }, symbolSize: 4 },
+      { name: "Observed AQI", type: "line", data: obsLine, smooth: 0.25, lineStyle: { color: t.obsLine, width: 2.2 }, itemStyle: { color: t.obsLine }, symbolSize: 4 },
       { name: "Conformal Low", type: "line", stack: "conf", data: loBand, connectNulls: true, lineStyle: { opacity: 0 }, symbol: "none", silent: true, tooltip: { show: false } },
-      { name: "Conformal 80% Band", type: "line", stack: "conf", data: bandSpan, connectNulls: true, lineStyle: { opacity: 0 }, areaStyle: { color: "rgba(56,189,248,0.25)" }, symbol: "none" },
-      { name: "Ensemble Forecast", type: "line", data: ensLine, connectNulls: true, lineStyle: { color: "#38bdf8", width: 2.8, type: "dashed" }, itemStyle: { color: "#38bdf8" }, symbolSize: 8 },
-      { name: "Actual Future", type: "scatter", data: actualFuture, itemStyle: { color: "#10b981", borderColor: "#fff", borderWidth: 1.5 }, symbolSize: 11 },
+      { name: "Conformal 80% Band", type: "line", stack: "conf", data: bandSpan, connectNulls: true, lineStyle: { opacity: 0 }, areaStyle: { color: t.confBand }, symbol: "none" },
+      { name: "AQI Forecaster Ensemble", type: "line", data: ensLine, connectNulls: true, lineStyle: { color: t.accent, width: 2.8, type: "dashed" }, itemStyle: { color: t.accent }, symbolSize: 8 },
+      { name: "Actual Future", type: "scatter", data: actualFuture, itemStyle: { color: t.mint, borderColor: "#fff", borderWidth: 1.6 }, symbolSize: 11 },
     ],
-  });
+  }, true);
 
-  // Local TreeSHAP Waterfall-like bar chart
-  document.getElementById("fc-shap-sub").textContent = `Base expectation ${fmt(fc.shap_base_value, 1)} → LGBM h=1 prediction ${fmt(fc.forecasts[0].models.lightgbm, 1)} AQI`;
+  // Local TreeSHAP
+  document.getElementById("fc-shap-sub").textContent = `Base ${fmt(fc.shap_base_value, 1)} → LightGBM h=1 prediction ${fmt(fc.forecasts[0].models.lightgbm, 1)} AQI`;
   const sh = [...fc.shap_drivers_h1].reverse();
-  const shapCh = getChart("chart-fc-shap");
-  shapCh.setOption({
+  getChart("chart-fc-shap").setOption({
+    animationDuration: 680,
     tooltip: {
+      ...tooltipStyle(),
       trigger: "axis",
       axisPointer: { type: "shadow" },
-      backgroundColor: "#0f172a",
-      borderColor: "#334155",
-      textStyle: { color: "#f1f5f9", fontSize: 12 },
       formatter: (ps) => {
         const d = sh[ps[0].dataIndex];
-        return `<b>${d.feature}</b> = ${d.value}<br/>SHAP impact: <b style="color:${d.shap_impact >= 0 ? "#f87171" : "#34d399"}">${d.shap_impact >= 0 ? "+" : ""}${d.shap_impact} AQI</b>`;
+        return `<b>${d.feature}</b> = ${d.value}<br/>SHAP impact: <b style="color:${d.shap_impact >= 0 ? t.coral : t.mint}">${d.shap_impact >= 0 ? "+" : ""}${d.shap_impact} AQI</b>`;
       },
     },
-    grid: { left: 155, right: 26, top: 14, bottom: 42 },
-    xAxis: { type: "value", name: "ΔAQI impact", nameLocation: "middle", nameGap: 24, nameTextStyle: { color: "#94a3b8" }, splitLine: { lineStyle: { color: "#1e293b" } }, axisLabel: { color: "#94a3b8" } },
-    yAxis: { type: "category", data: sh.map((d) => d.feature), axisLabel: { color: "#cbd5e1", fontSize: 10.5 } },
+    grid: { left: 155, right: 26, top: 14, bottom: 44 },
+    xAxis: { type: "value", name: "ΔAQI impact", nameLocation: "middle", nameGap: 25, nameTextStyle: { color: t.muted }, splitLine: { lineStyle: { color: t.grid } }, axisLabel: { color: t.muted } },
+    yAxis: { type: "category", data: sh.map((d) => d.feature), axisLabel: { color: t.text, fontSize: 10.5 } },
     series: [
       {
         type: "bar",
-        data: sh.map((d) => ({
-          value: d.shap_impact,
-          itemStyle: { color: d.shap_impact >= 0 ? "#ef4444" : "#10b981", borderRadius: 3 },
-        })),
+        barWidth: "62%",
+        data: sh.map((d) => ({ value: d.shap_impact, itemStyle: { color: d.shap_impact >= 0 ? t.coral : t.mint, borderRadius: 4 } })),
       },
     ],
-  });
+  }, true);
 
   // Alerts & Probabilities
   const al = fc.exceedance_alerts_h1;
   document.getElementById("fc-alerts").innerHTML = [
-    ["Poor or Worse (≥201)", al.poor_plus_ge_201_pct, "#FF9900"],
-    ["Very Poor or Worse (≥301)", al.very_poor_plus_ge_301_pct, "#FF3B30"],
-    ["Severe Episode (≥401)", al.severe_ge_401_pct, "#C00000"],
+    ["Poor or Worse (≥201)", al.poor_plus_ge_201_pct, AQI_COLORS.Poor],
+    ["Very Poor or Worse (≥301)", al.very_poor_plus_ge_301_pct, AQI_COLORS["Very Poor"]],
+    ["Severe Episode (≥401)", al.severe_ge_401_pct, AQI_COLORS.Severe],
   ]
     .map(
       ([lbl, val, col]) => `<div class="meter-row">
@@ -475,21 +600,22 @@ async function loadForecastStudio() {
     )
     .join("");
 
-  const prCh = getChart("chart-fc-probs");
-  prCh.setOption({
-    tooltip: { trigger: "axis", backgroundColor: "#0f172a", borderColor: "#334155", textStyle: { color: "#f1f5f9" } },
-    grid: { left: 38, right: 12, top: 14, bottom: 26 },
-    xAxis: { type: "category", data: fc.bucket_probabilities_h1.map((b) => b.bucket), axisLabel: { color: "#cbd5e1", fontSize: 10 } },
-    yAxis: { type: "value", max: 100, axisLabel: { color: "#94a3b8", formatter: "{value}%" }, splitLine: { lineStyle: { color: "#1e293b" } } },
+  getChart("chart-fc-probs").setOption({
+    animationDuration: 650,
+    tooltip: { ...tooltipStyle(), trigger: "axis" },
+    grid: { left: 42, right: 12, top: 14, bottom: 26 },
+    xAxis: { type: "category", data: fc.bucket_probabilities_h1.map((b) => b.bucket), axisLabel: { color: t.muted, fontSize: 10 } },
+    yAxis: { type: "value", max: 100, axisLabel: { color: t.muted, formatter: "{value}%" }, splitLine: { lineStyle: { color: t.grid } } },
     series: [
       {
         type: "bar",
-        data: fc.bucket_probabilities_h1.map((b) => ({ value: b.prob_pct, itemStyle: { color: b.color, borderRadius: [5, 5, 0, 0] } })),
+        barWidth: "56%",
+        data: fc.bucket_probabilities_h1.map((b) => ({ value: b.prob_pct, itemStyle: { color: AQI_COLORS[b.bucket] || b.color, borderRadius: [6, 6, 0, 0] } })),
       },
     ],
-  });
+  }, true);
 
-  // Snapshot chips
+  // Snapshot Chips
   const s = fc.snapshot;
   const chips = [
     ["PM2.5", s.pm25, "µg/m³"], ["PM10", s.pm10, "µg/m³"], ["NO₂", s.no2, "µg/m³"], ["SO₂", s.so2, "µg/m³"],
@@ -498,36 +624,36 @@ async function loadForecastStudio() {
     ["Upwind", s.upwind_aqi, "AQI"], ["Stagnation", s.stagnation_index, "idx"],
   ];
   document.getElementById("fc-snapshot").innerHTML = chips
-    .map(([l, v, u]) => `<div class="poll-chip"><div class="pl">${l}</div><div class="pv">${fmt(v, 1)} <span style="font-size:10px;color:#64748b">${u}</span></div></div>`)
+    .map(([l, v, u]) => `<div class="poll-chip"><div class="pl">${l}</div><div class="pv">${fmt(v, 1)} <span style="font-size:10px;color:${t.dim}">${u}</span></div></div>`)
     .join("");
 
   // Seasonality & Yearly
-  const seaCh = getChart("chart-city-season");
   const moNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  seaCh.setOption({
-    tooltip: { trigger: "axis", backgroundColor: "#0f172a", borderColor: "#334155", textStyle: { color: "#f1f5f9" } },
-    legend: { top: 0, textStyle: { color: "#cbd5e1", fontSize: 11 } },
+  getChart("chart-city-season").setOption({
+    animationDuration: 700,
+    tooltip: { ...tooltipStyle(), trigger: "axis" },
+    legend: { top: 0, textStyle: { color: t.muted, fontSize: 11 } },
     grid: { left: 42, right: 16, top: 30, bottom: 26 },
-    xAxis: { type: "category", data: hist.monthly_seasonality.map((m) => moNames[m.month - 1]), axisLabel: { color: "#94a3b8" } },
-    yAxis: { type: "value", splitLine: { lineStyle: { color: "#1e293b" } }, axisLabel: { color: "#94a3b8" } },
+    xAxis: { type: "category", data: hist.monthly_seasonality.map((m) => moNames[m.month - 1]), axisLabel: { color: t.muted } },
+    yAxis: { type: "value", splitLine: { lineStyle: { color: t.grid } }, axisLabel: { color: t.muted } },
     series: [
-      { name: "Mean AQI", type: "line", smooth: true, data: hist.monthly_seasonality.map((m) => m.mean_aqi), lineStyle: { color: "#38bdf8", width: 2.4 }, areaStyle: { color: "rgba(56,189,248,0.12)" } },
-      { name: "P90 AQI", type: "line", smooth: true, data: hist.monthly_seasonality.map((m) => m.p90_aqi), lineStyle: { color: "#ef4444", width: 1.8, type: "dashed" } },
+      { name: "Mean AQI", type: "line", smooth: 0.4, data: hist.monthly_seasonality.map((m) => m.mean_aqi), lineStyle: { color: t.accent, width: 2.6 }, areaStyle: { color: t.confBand } },
+      { name: "P90 AQI", type: "line", smooth: 0.4, data: hist.monthly_seasonality.map((m) => m.p90_aqi), lineStyle: { color: t.coral, width: 1.9, type: "dashed" } },
     ],
-  });
+  }, true);
 
-  const yrCh = getChart("chart-city-yearly");
-  yrCh.setOption({
-    tooltip: { trigger: "axis", backgroundColor: "#0f172a", borderColor: "#334155", textStyle: { color: "#f1f5f9" } },
-    legend: { top: 0, textStyle: { color: "#cbd5e1", fontSize: 11 } },
+  getChart("chart-city-yearly").setOption({
+    animationDuration: 700,
+    tooltip: { ...tooltipStyle(), trigger: "axis" },
+    legend: { top: 0, textStyle: { color: t.muted, fontSize: 11 } },
     grid: { left: 42, right: 16, top: 30, bottom: 26 },
-    xAxis: { type: "category", data: hist.yearly_trend.map((y) => y.year), axisLabel: { color: "#94a3b8" } },
-    yAxis: { type: "value", splitLine: { lineStyle: { color: "#1e293b" } }, axisLabel: { color: "#94a3b8" } },
+    xAxis: { type: "category", data: hist.yearly_trend.map((y) => y.year), axisLabel: { color: t.muted } },
+    yAxis: { type: "value", splitLine: { lineStyle: { color: t.grid } }, axisLabel: { color: t.muted } },
     series: [
-      { name: "Mean AQI", type: "bar", data: hist.yearly_trend.map((y) => y.mean_aqi), itemStyle: { color: "#818cf8", borderRadius: [4, 4, 0, 0] } },
-      { name: "P95 AQI", type: "line", data: hist.yearly_trend.map((y) => y.p95_aqi), lineStyle: { color: "#f59e0b", width: 2.2 } },
+      { name: "Mean AQI", type: "bar", barWidth: "56%", data: hist.yearly_trend.map((y) => y.mean_aqi), itemStyle: { color: t.iris, borderRadius: [6, 6, 0, 0] } },
+      { name: "P95 AQI", type: "line", smooth: 0.3, data: hist.yearly_trend.map((y) => y.p95_aqi), lineStyle: { color: t.amber, width: 2.4 }, itemStyle: { color: t.amber } },
     ],
-  });
+  }, true);
 }
 
 /* ---------------- TAB 3: HOURLY & DIURNAL ---------------- */
@@ -535,27 +661,31 @@ async function loadHourlyTab() {
   const ck = document.getElementById("hr-city").value || "Delhi, Delhi";
   const data = await apiGet(`/api/city/${encodeURIComponent(ck)}/hourly`);
   state.hourlyLoaded = true;
+  state.lastHourly = data;
+  renderHourlyViews(data);
+}
 
+function renderHourlyViews(data) {
+  const t = chartTheme();
   const hrs = Array.from({ length: 24 }, (_, i) => `${String(i).padStart(2, "0")}:00`);
-  const sColors = { Winter: "#ef4444", "Post-Monsoon": "#f59e0b", "Pre-Monsoon": "#818cf8", Monsoon: "#10b981", Annual: "#38bdf8" };
-  const diCh = getChart("chart-diurnal");
-  diCh.setOption({
-    tooltip: { trigger: "axis", backgroundColor: "#0f172a", borderColor: "#334155", textStyle: { color: "#f1f5f9" } },
-    legend: { top: 0, textStyle: { color: "#cbd5e1", fontSize: 11 } },
-    grid: { left: 44, right: 16, top: 34, bottom: 28 },
-    xAxis: { type: "category", data: hrs, axisLabel: { color: "#94a3b8", fontSize: 10 } },
-    yAxis: { type: "value", name: "AQI", splitLine: { lineStyle: { color: "#1e293b" } }, axisLabel: { color: "#94a3b8" } },
+  const sColors = { Winter: t.coral, "Post-Monsoon": t.amber, "Pre-Monsoon": t.iris, Monsoon: t.mint, Annual: t.accent };
+  getChart("chart-diurnal").setOption({
+    animationDuration: 700,
+    tooltip: { ...tooltipStyle(), trigger: "axis" },
+    legend: { top: 0, textStyle: { color: t.muted, fontSize: 11 } },
+    grid: { left: 46, right: 16, top: 36, bottom: 28 },
+    xAxis: { type: "category", data: hrs, axisLabel: { color: t.muted, fontSize: 10 } },
+    yAxis: { type: "value", name: "AQI", nameLocation: "middle", nameGap: 32, splitLine: { lineStyle: { color: t.grid } }, axisLabel: { color: t.muted } },
     series: Object.entries(data.diurnal_profiles_ist || {}).map(([sea, vals]) => ({
       name: sea,
       type: "line",
       smooth: true,
       data: vals,
-      lineStyle: { color: sColors[sea] || "#94a3b8", width: sea === "Annual" ? 3 : 2, type: sea === "Annual" ? "solid" : "solid" },
+      lineStyle: { color: sColors[sea] || t.muted, width: sea === "Annual" ? 3 : 2 },
       showSymbol: false,
     })),
-  });
+  }, true);
 
-  // 72h + forecasts
   const recent = data.recent_hourly_72h || [];
   const fcs = data.hourly_forecasts || [];
   const allTs = [...recent.map((r) => r.ts.slice(5, 16)), ...fcs.map((f) => f.target_ts.slice(5, 16))];
@@ -566,32 +696,30 @@ async function loadHourlyTab() {
     ? `+1h: ${fcs[0].predicted_aqi} • +6h: ${fcs[1].predicted_aqi} • +12h: ${fcs[2].predicted_aqi} • +24h: ${fcs[3].predicted_aqi}`
     : "Hourly diurnal history shown (select one of top 40 cities for live ML forecasts)";
 
-  const hfCh = getChart("chart-hourly-fc");
-  hfCh.setOption({
-    tooltip: { trigger: "axis", backgroundColor: "#0f172a", borderColor: "#334155", textStyle: { color: "#f1f5f9" } },
-    legend: { top: 0, textStyle: { color: "#cbd5e1", fontSize: 11 } },
-    grid: { left: 44, right: 16, top: 34, bottom: 38 },
-    xAxis: { type: "category", data: allTs, axisLabel: { color: "#94a3b8", fontSize: 9.5, rotate: 24 } },
-    yAxis: { type: "value", splitLine: { lineStyle: { color: "#1e293b" } }, axisLabel: { color: "#94a3b8" } },
+  getChart("chart-hourly-fc").setOption({
+    animationDuration: 700,
+    tooltip: { ...tooltipStyle(), trigger: "axis" },
+    legend: { top: 0, textStyle: { color: t.muted, fontSize: 11 } },
+    grid: { left: 46, right: 16, top: 36, bottom: 42 },
+    xAxis: { type: "category", data: allTs, axisLabel: { color: t.muted, fontSize: 9.5, rotate: 24 } },
+    yAxis: { type: "value", splitLine: { lineStyle: { color: t.grid } }, axisLabel: { color: t.muted } },
     series: [
-      { name: "Observed Hourly AQI", type: "line", data: obsArr, smooth: 0.2, lineStyle: { color: "#e2e8f0", width: 2 }, showSymbol: false },
-      { name: "LightGBM Forecast", type: "line", data: fcArr, connectNulls: true, lineStyle: { color: "#38bdf8", width: 2.8, type: "dashed" }, itemStyle: { color: "#38bdf8" }, symbolSize: 9 },
+      { name: "Observed Hourly AQI", type: "line", data: obsArr, smooth: 0.25, lineStyle: { color: t.obsLine, width: 2 }, showSymbol: false },
+      { name: "LightGBM Forecast", type: "line", data: fcArr, connectNulls: true, lineStyle: { color: t.accent, width: 2.8, type: "dashed" }, itemStyle: { color: t.accent }, symbolSize: 9 },
     ],
-  });
+  }, true);
 
-  // Hourly Benchmark table
   const hm = state.benchmarks.hourly || {};
-  const hrows = Object.entries(hm.horizons || {});
   document.getElementById("tbl-hourly-bench").innerHTML =
     `<thead><tr><th>Horizon</th><th>Test Samples</th><th>LightGBM MAE</th><th>Persistence MAE</th><th>Skill vs Pers</th><th>RMSE</th><th>R²</th></tr></thead><tbody>` +
-    hrows
+    Object.entries(hm.horizons || {})
       .map(
         ([hz, r]) => `<tr>
           <td><b>+${hz}</b></td>
           <td>${fmtInt(r.test_n)}</td>
           <td><b>${fmt(r.lgbm_mae, 2)}</b></td>
           <td>${fmt(r.persistence_mae, 2)}</td>
-          <td style="color:#34d399;font-weight:700">+${fmt(r.mae_skill_vs_persistence_pct, 1)}%</td>
+          <td style="color:${t.mint};font-weight:700">+${fmt(r.mae_skill_vs_persistence_pct, 1)}%</td>
           <td>${fmt(r.lgbm_rmse, 2)}</td>
           <td>${fmt(r.lgbm_r2, 4)}</td>
         </tr>`
@@ -629,27 +757,33 @@ async function runSimulation() {
   const payload = readSimControls();
   const res = await apiPost("/api/simulate", payload);
   state.simLoaded = true;
-  document.getElementById("sim-sub").textContent = `${res.city_key} • ${res.anchor_date} | Anchor AQI: ${fmt(res.baseline_naqi_t0, 0)} → Simulated NAQI: ${fmt(res.simulated_naqi_t0, 0)} (Dom: ${res.simulated_dominant_pollutant || "—"})`;
+  state.lastSim = res;
+  renderSimViews(res);
+}
 
-  const simCh = getChart("chart-sim");
-  simCh.setOption({
-    tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, backgroundColor: "#0f172a", borderColor: "#334155", textStyle: { color: "#f1f5f9" } },
-    legend: { top: 0, textStyle: { color: "#cbd5e1" } },
-    grid: { left: 48, right: 20, top: 38, bottom: 28 },
-    xAxis: { type: "category", data: res.horizon_deltas.map((d) => `t+${d.horizon_days}d`), axisLabel: { color: "#e2e8f0", fontSize: 12 } },
-    yAxis: { type: "value", name: "AQI", splitLine: { lineStyle: { color: "#1e293b" } }, axisLabel: { color: "#94a3b8" } },
+function renderSimViews(res) {
+  const t = chartTheme();
+  document.getElementById("sim-sub").textContent = `${res.city_key} • ${res.anchor_date} | Anchor: ${fmt(res.baseline_naqi_t0, 0)} → Simulated NAQI: ${fmt(res.simulated_naqi_t0, 0)} (Dom: ${res.simulated_dominant_pollutant || "—"})`;
+
+  getChart("chart-sim").setOption({
+    animationDuration: 620,
+    tooltip: { ...tooltipStyle(), trigger: "axis", axisPointer: { type: "shadow" } },
+    legend: { top: 0, textStyle: { color: t.muted } },
+    grid: { left: 54, right: 20, top: 42, bottom: 28 },
+    xAxis: { type: "category", data: res.horizon_deltas.map((d) => `t+${d.horizon_days}d`), axisLabel: { color: t.text, fontSize: 12 } },
+    yAxis: { type: "value", name: "AQI", nameLocation: "middle", nameGap: 36, splitLine: { lineStyle: { color: t.grid } }, axisLabel: { color: t.muted } },
     series: [
-      { name: "Baseline Ensemble", type: "bar", data: res.horizon_deltas.map((d) => d.baseline_aqi), itemStyle: { color: "#64748b", borderRadius: [6, 6, 0, 0] } },
-      { name: "Counterfactual Scenario", type: "bar", data: res.horizon_deltas.map((d) => ({ value: d.simulated_aqi, itemStyle: { color: d.simulated_color, borderRadius: [6, 6, 0, 0] } })) },
+      { name: "Baseline Ensemble", type: "bar", barWidth: "30%", data: res.horizon_deltas.map((d) => d.baseline_aqi), itemStyle: { color: isLight() ? "#94a3b8" : "#475569", borderRadius: [8, 8, 0, 0] } },
+      { name: "Counterfactual Scenario", type: "bar", barWidth: "30%", itemStyle: { color: t.accent, borderRadius: [8, 8, 0, 0] }, data: res.horizon_deltas.map((d) => ({ value: d.simulated_aqi, itemStyle: { color: AQI_COLORS[d.simulated_category] || t.accent, borderRadius: [8, 8, 0, 0] } })) },
     ],
-  });
+  }, true);
 
   document.getElementById("sim-cards").innerHTML = res.horizon_deltas
     .map((d) => {
-      const col = d.delta_aqi <= 0 ? "#34d399" : "#f87171";
-      return `<div class="card" style="padding:12px;">
+      const col = d.delta_aqi <= 0 ? t.mint : t.coral;
+      return `<div class="card" style="padding:13px;">
         <div class="kpi-label">t+${d.horizon_days}d Impact</div>
-        <div style="font-size:24px;font-weight:800;color:${col}">${d.delta_aqi >= 0 ? "+" : ""}${fmt(d.delta_aqi, 1)}</div>
+        <div style="font-size:25px;font-weight:800;color:${col}">${d.delta_aqi >= 0 ? "+" : ""}${fmt(d.delta_aqi, 1)}</div>
         <div class="kpi-sub">${fmt(d.baseline_aqi, 0)} → <b>${fmt(d.simulated_aqi, 0)}</b> (${d.delta_pct >= 0 ? "+" : ""}${fmt(d.delta_pct, 1)}%)</div>
       </div>`;
     })
@@ -667,47 +801,53 @@ async function runNAQICalc() {
     so2: getNum("nq-so2"), co: getNum("nq-co"), o3: getNum("nq-o3"), nh3: getNum("nq-nh3"),
   });
   state.naqiLoaded = true;
+  state.lastNaqi = res;
+  renderNaqiViews(res);
+}
+
+function renderNaqiViews(res) {
+  const t = chartTheme();
+  const col = AQI_COLORS[res.category] || res.color;
   const ruleBadge = res.meets_cpcb_rule
-    ? `<span class="badge badge-low">Passes CPCB Statutory Rule (${res.valid_pollutant_count} pollutants incl. PM)</span>`
+    ? `<span class="badge badge-low">Passes CPCB Rule (${res.valid_pollutant_count} pollutants incl. PM)</span>`
     : `<span class="badge badge-high">Indicative Only — Fails ≥3 incl. PM rule</span>`;
 
   document.getElementById("naqi-result-box").innerHTML = `
-    <div class="card" style="border-color:${res.color}66;background:${res.color}12;">
+    <div class="card" style="border-color:${col}55;background:${col}12;">
       <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
         <div>
           <div class="kpi-label">Official CPCB NAQI</div>
-          <div style="font-size:48px;font-weight:900;color:${res.color};line-height:1.05;">${res.aqi ?? "—"}</div>
+          <div id="naqi-big-val" style="font-size:50px;font-weight:900;color:${col};line-height:1.05;">—</div>
         </div>
         <div style="text-align:right;">
-          ${bucketBadge(res.category, res.color)}<br/>
-          <div class="card-subtitle" style="margin-top:6px;">Dominant Pollutant: <b>${res.dominant_pollutant || "—"}</b></div>
+          ${bucketBadge(res.category, col)}<br/>
+          <div class="card-subtitle" style="margin-top:6px;">Dominant: <b>${res.dominant_pollutant || "—"}</b></div>
           <div style="margin-top:6px;">${ruleBadge}</div>
         </div>
       </div>
-      <div class="advisory-box" style="margin-top:10px;color:#e2e8f0;">${res.advisory}</div>
+      <div class="advisory-box" style="margin-top:10px;color:${t.text};">${res.advisory}</div>
     </div>`;
+  animateNumber(document.getElementById("naqi-big-val"), res.aqi, { decimals: 0, duration: 520 });
 
   const entries = Object.entries(res.sub_indices || {}).sort((a, b) => a[1] - b[1]);
-  const ch = getChart("chart-naqi-sub");
-  ch.setOption({
-    tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, backgroundColor: "#0f172a", borderColor: "#334155", textStyle: { color: "#f1f5f9" } },
-    grid: { left: 68, right: 24, top: 20, bottom: 28 },
-    xAxis: { type: "value", max: Math.max(200, ...entries.map((e) => e[1])) * 1.1, splitLine: { lineStyle: { color: "#1e293b" } }, axisLabel: { color: "#94a3b8" } },
-    yAxis: { type: "category", data: entries.map((e) => e[0]), axisLabel: { color: "#e2e8f0", fontSize: 12 } },
+  getChart("chart-naqi-sub").setOption({
+    animationDuration: 650,
+    tooltip: { ...tooltipStyle(), trigger: "axis", axisPointer: { type: "shadow" } },
+    grid: { left: 68, right: 32, top: 20, bottom: 28 },
+    xAxis: { type: "value", max: Math.max(200, ...entries.map((e) => e[1])) * 1.12, splitLine: { lineStyle: { color: t.grid } }, axisLabel: { color: t.muted } },
+    yAxis: { type: "category", data: entries.map((e) => e[0]), axisLabel: { color: t.text, fontSize: 12 } },
     series: [
       {
         type: "bar",
+        barWidth: "56%",
         data: entries.map(([k, v]) => ({
           value: v,
-          itemStyle: {
-            color: k === res.dominant_pollutant ? res.color : "#475569",
-            borderRadius: [0, 6, 6, 0],
-          },
+          itemStyle: { color: k === res.dominant_pollutant ? col : (isLight() ? "#cbd5e1" : "#334155"), borderRadius: [0, 7, 7, 0] },
         })),
-        label: { show: true, position: "right", color: "#e2e8f0", fontWeight: 700 },
+        label: { show: true, position: "right", color: t.text, fontWeight: 700 },
       },
     ],
-  });
+  }, true);
 }
 
 /* ---------------- TAB 6: ML LAB & DRIFT ---------------- */
@@ -719,105 +859,25 @@ function loadMLLab() {
   const ex = clf.exceedance_alerts || {};
 
   const kpis = [
-    { label: "6-Class Bucket Accuracy", value: `${fmt(clf.multiclass_accuracy_pct, 1)}%`, sub: `Within ±1 bucket: <b>${fmt(clf.within_1_bucket_acc_pct, 1)}%</b> • Macro-F1 ${fmt(clf.macro_f1, 3)}` },
-    { label: "Poor+ Early Warning AUC", value: fmt(ex.poor_plus_ge_201?.roc_auc, 3), sub: `PR-AUC ${fmt(ex.poor_plus_ge_201?.pr_auc, 3)} • ${fmtInt(ex.poor_plus_ge_201?.positive_events)} events` },
-    { label: "Severe Alert ROC-AUC", value: fmt(ex.severe_ge_401?.roc_auc, 3), sub: `Brier ${fmt(ex.severe_ge_401?.brier_score, 4)} • ${fmtInt(ex.severe_ge_401?.positive_events)} events` },
-    { label: "Zero-Shot Unseen Cities", value: `${fmt(zs.mae, 2)} MAE`, sub: `5-Fold GroupKFold • R²=${fmt(zs.r2, 3)} • +${fmt(zs.mae_skill_vs_pers_pct, 1)}% vs Pers` },
+    { label: "6-Class Bucket Acc.", val: clf.multiclass_accuracy_pct, anim: { decimals: 1, suffix: "%" }, sub: `±1 bucket: <b>${fmt(clf.within_1_bucket_acc_pct, 1)}%</b> • F1 ${fmt(clf.macro_f1, 3)}` },
+    { label: "Poor+ Alert AUC", val: ex.poor_plus_ge_201?.roc_auc, anim: { decimals: 3 }, sub: `PR-AUC ${fmt(ex.poor_plus_ge_201?.pr_auc, 3)} • ${fmtInt(ex.poor_plus_ge_201?.positive_events)} events` },
+    { label: "Severe Alert AUC", val: ex.severe_ge_401?.roc_auc, anim: { decimals: 3 }, sub: `Brier ${fmt(ex.severe_ge_401?.brier_score, 4)} • ${fmtInt(ex.severe_ge_401?.positive_events)} events` },
+    { label: "Zero-Shot Cities", val: zs.mae, anim: { decimals: 2, suffix: " MAE" }, sub: `R²=${fmt(zs.r2, 3)} • +${fmt(zs.mae_skill_vs_pers_pct, 1)}% vs Pers` },
   ];
   document.getElementById("ml-kpis").innerHTML = kpis
-    .map((k) => `<div class="card kpi-card"><div class="kpi-label">${k.label}</div><div class="kpi-value">${k.value}</div><div class="kpi-sub">${k.sub}</div></div>`)
+    .map((k, i) => `<div class="card kpi-card"><div class="kpi-label">${k.label}</div><div class="kpi-value" id="ml-kpi-${i}">—</div><div class="kpi-sub">${k.sub}</div></div>`)
     .join("");
+  kpis.forEach((k, i) => animateNumber(document.getElementById(`ml-kpi-${i}`), k.val, { ...k.anim, duration: 680 + i * 80 }));
 
   renderLeaderboard(state.currentHz);
+  renderMLLabCharts();
 
-  // Ablation chart
-  const ab = d.ablation_h1 || [];
-  const abLabels = ["0. Persist.", "1. Lags", "2. +Chem/SI", "3. +Meteo", "4. +Diwali/Cal", "5. +Spatial", "6. +Clim/IDs"];
-  const abCh = getChart("chart-ablation");
-  abCh.setOption({
-    tooltip: {
-      trigger: "axis",
-      backgroundColor: "#0f172a",
-      borderColor: "#334155",
-      textStyle: { color: "#f1f5f9", fontSize: 12 },
-      formatter: (ps) => {
-        const r = ab[ps[0].dataIndex];
-        return `<b>${r.stage}</b><br/>Features: ${r.n_features}<br/>Test MAE: <b>${r.test_mae}</b> • R²: ${r.test_r2}`;
-      },
-    },
-    grid: { left: 56, right: 22, top: 30, bottom: 64 },
-    xAxis: { type: "category", data: ab.map((a, i) => abLabels[i] || a.stage.slice(0, 14)), axisLabel: { color: "#cbd5e1", rotate: 18, fontSize: 10.5 } },
-    yAxis: { type: "value", name: "Test MAE", nameLocation: "middle", nameGap: 38, scale: true, splitLine: { lineStyle: { color: "#1e293b" } }, axisLabel: { color: "#94a3b8" } },
-    series: [{ type: "line", data: ab.map((a) => a.test_mae), lineStyle: { color: "#10b981", width: 3 }, itemStyle: { color: "#10b981" }, symbolSize: 9, label: { show: true, position: "top", color: "#e2e8f0", fontSize: 10.5 } }],
-  });
-
-  // Global SHAP
-  const gs = (state.benchmarks.shap_global_h1 || []).slice(0, 18).reverse();
-  const gsCh = getChart("chart-global-shap");
-  gsCh.setOption({
-    tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, backgroundColor: "#0f172a", borderColor: "#334155", textStyle: { color: "#f1f5f9" } },
-    grid: { left: 150, right: 24, top: 14, bottom: 42 },
-    xAxis: { type: "value", name: "Mean |SHAP| (AQI points)", nameLocation: "middle", nameGap: 24, nameTextStyle: { color: "#94a3b8" }, splitLine: { lineStyle: { color: "#1e293b" } }, axisLabel: { color: "#94a3b8" } },
-    yAxis: { type: "category", data: gs.map((r) => r.feature), axisLabel: { color: "#cbd5e1", fontSize: 10 } },
-    series: [{ type: "bar", data: gs.map((r) => r.mean_abs_shap), itemStyle: { color: "#a78bfa", borderRadius: [0, 4, 4, 0] } }],
-  });
-
-  // Conformal Coverage by Air-Shed
-  const ashSlices = ((d.h1 || {}).slices || {}).by_airshed || [];
-  const cfCh = getChart("chart-conformal");
-  cfCh.setOption({
-    tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, backgroundColor: "#0f172a", borderColor: "#334155", textStyle: { color: "#f1f5f9" } },
-    grid: { left: 96, right: 24, top: 24, bottom: 28 },
-    xAxis: { type: "value", min: 55, max: 100, axisLabel: { color: "#94a3b8", formatter: "{value}%" }, splitLine: { lineStyle: { color: "#1e293b" } } },
-    yAxis: { type: "category", data: ashSlices.map((a) => a.airshed), axisLabel: { color: "#cbd5e1", fontSize: 10.5 } },
-    series: [
-      {
-        type: "bar",
-        name: "Empirical 80% Coverage",
-        data: ashSlices.map((a) => ({ value: a.cov80_pct, itemStyle: { color: Math.abs(a.cov80_pct - 80) <= 5 ? "#10b981" : "#f59e0b", borderRadius: [0, 5, 5, 0] } })),
-        markLine: { data: [{ xAxis: 80 }], lineStyle: { color: "#38bdf8", type: "dashed", width: 2 }, label: { formatter: "Target 80%", color: "#38bdf8" } },
-      },
-    ],
-  });
-
-  // Drift PSI
-  const drift = ((state.overview.eda || {}).drift_jan_nov_matched_months || []).slice().sort((a, b) => a.psi_2024_vs_2026 - b.psi_2024_vs_2026);
-  const drCh = getChart("chart-drift");
-  drCh.setOption({
-    tooltip: {
-      trigger: "axis",
-      axisPointer: { type: "shadow" },
-      backgroundColor: "#0f172a",
-      borderColor: "#334155",
-      textStyle: { color: "#f1f5f9", fontSize: 12 },
-      formatter: (ps) => {
-        const r = drift[ps[0].dataIndex];
-        return `<b>${r.feature}</b> [${r.drift_level}]<br/>2024 mean: ${r.mean_2024_jan_nov} → 2026 mean: ${r.mean_2026_jan_nov}<br/>PSI: <b>${r.psi_2024_vs_2026}</b> (KS=${r.ks_stat_2024_vs_2026})`;
-      },
-    },
-    grid: { left: 96, right: 24, top: 20, bottom: 28 },
-    xAxis: { type: "value", name: "PSI", splitLine: { lineStyle: { color: "#1e293b" } }, axisLabel: { color: "#94a3b8" } },
-    yAxis: { type: "category", data: drift.map((r) => r.feature), axisLabel: { color: "#cbd5e1", fontSize: 10.5 } },
-    series: [
-      {
-        type: "bar",
-        data: drift.map((r) => ({
-          value: r.psi_2024_vs_2026,
-          itemStyle: { color: r.drift_level === "HIGH" ? "#ef4444" : r.drift_level === "MODERATE" ? "#f59e0b" : "#10b981", borderRadius: [0, 5, 5, 0] },
-        })),
-        markLine: { data: [{ xAxis: 0.1 }, { xAxis: 0.25 }], lineStyle: { color: "#94a3b8", type: "dashed" } },
-      },
-    ],
-  });
-
-  // Matched cohort table
   const cohort = (state.overview.eda || {}).yearly_matched_cohort_2022_2026 || [];
   document.getElementById("tbl-cohort").innerHTML =
     `<thead><tr><th>Year</th><th>Constant Cities</th><th>Mean AQI</th><th>Median AQI</th><th>Mean PM2.5</th><th>% Poor+ Days (≥201)</th></tr></thead><tbody>` +
     cohort.map((r) => `<tr><td><b>${r.year}</b></td><td>${r.cohort_cities}</td><td><b>${r.cohort_mean_aqi}</b></td><td>${r.cohort_median_aqi}</td><td>${r.cohort_mean_pm25}</td><td>${r.cohort_pct_poor_plus}%</td></tr>`).join("") +
     `</tbody>`;
 
-  // Figure gallery
   const figs = [
     ["01_india_aqi_map_and_hotspots.png", "India CPCB Network & Top 15 Pollution Hotspots (2024–2026)"],
     ["02_seasonality_diwali_diurnal.png", "Monthly Seasonality, Astronomical Diwali Impulse & Diurnal Cycle"],
@@ -832,14 +892,94 @@ function loadMLLab() {
     .join("");
 }
 
+function renderMLLabCharts() {
+  const t = chartTheme();
+  const d = state.benchmarks.daily || {};
+
+  const ab = d.ablation_h1 || [];
+  const abLabels = ["0. Persist.", "1. Lags", "2. +Chem/SI", "3. +Meteo", "4. +Diwali/Cal", "5. +Spatial", "6. +Clim/IDs"];
+  getChart("chart-ablation").setOption({
+    animationDuration: 750,
+    tooltip: {
+      ...tooltipStyle(),
+      trigger: "axis",
+      formatter: (ps) => {
+        const r = ab[ps[0].dataIndex];
+        return `<b>${r.stage}</b><br/>Features: ${r.n_features}<br/>Test MAE: <b>${r.test_mae}</b> • R²: ${r.test_r2}`;
+      },
+    },
+    grid: { left: 56, right: 22, top: 30, bottom: 64 },
+    xAxis: { type: "category", data: ab.map((a, i) => abLabels[i] || a.stage.slice(0, 14)), axisLabel: { color: t.text, rotate: 18, fontSize: 10.5 } },
+    yAxis: { type: "value", name: "Test MAE", nameLocation: "middle", nameGap: 38, scale: true, nameTextStyle: { color: t.muted }, splitLine: { lineStyle: { color: t.grid } }, axisLabel: { color: t.muted } },
+    series: [{ type: "line", smooth: 0.25, data: ab.map((a) => a.test_mae), lineStyle: { color: t.mint, width: 3 }, itemStyle: { color: t.mint }, symbolSize: 9, label: { show: true, position: "top", color: t.text, fontSize: 10.5 } }],
+  }, true);
+
+  const gs = (state.benchmarks.shap_global_h1 || []).slice(0, 18).reverse();
+  getChart("chart-global-shap").setOption({
+    animationDuration: 700,
+    tooltip: { ...tooltipStyle(), trigger: "axis", axisPointer: { type: "shadow" } },
+    grid: { left: 150, right: 24, top: 14, bottom: 44 },
+    xAxis: { type: "value", name: "Mean |SHAP| (AQI points)", nameLocation: "middle", nameGap: 25, nameTextStyle: { color: t.muted }, splitLine: { lineStyle: { color: t.grid } }, axisLabel: { color: t.muted } },
+    yAxis: { type: "category", data: gs.map((r) => r.feature), axisLabel: { color: t.text, fontSize: 10 } },
+    series: [{ type: "bar", barWidth: "62%", data: gs.map((r) => r.mean_abs_shap), itemStyle: { color: t.iris, borderRadius: [0, 5, 5, 0] } }],
+  }, true);
+
+  const ashSlices = ((d.h1 || {}).slices || {}).by_airshed || [];
+  getChart("chart-conformal").setOption({
+    animationDuration: 700,
+    tooltip: { ...tooltipStyle(), trigger: "axis", axisPointer: { type: "shadow" } },
+    grid: { left: 100, right: 24, top: 26, bottom: 28 },
+    xAxis: { type: "value", min: 55, max: 100, axisLabel: { color: t.muted, formatter: "{value}%" }, splitLine: { lineStyle: { color: t.grid } } },
+    yAxis: { type: "category", data: ashSlices.map((a) => a.airshed), axisLabel: { color: t.text, fontSize: 10.5 } },
+    series: [
+      {
+        type: "bar",
+        barWidth: "62%",
+        name: "Empirical 80% Coverage",
+        data: ashSlices.map((a) => ({ value: a.cov80_pct, itemStyle: { color: Math.abs(a.cov80_pct - 80) <= 5 ? t.mint : t.amber, borderRadius: [0, 6, 6, 0] } })),
+        markLine: { data: [{ xAxis: 80 }], lineStyle: { color: t.accent, type: "dashed", width: 2 }, label: { formatter: "Target 80%", color: t.accent } },
+      },
+    ],
+  }, true);
+
+  const drift = ((state.overview.eda || {}).drift_jan_nov_matched_months || []).slice().sort((a, b) => a.psi_2024_vs_2026 - b.psi_2024_vs_2026);
+  getChart("chart-drift").setOption({
+    animationDuration: 700,
+    tooltip: {
+      ...tooltipStyle(),
+      trigger: "axis",
+      axisPointer: { type: "shadow" },
+      formatter: (ps) => {
+        const r = drift[ps[0].dataIndex];
+        return `<b>${r.feature}</b> [${r.drift_level}]<br/>2024: ${r.mean_2024_jan_nov} → 2026: ${r.mean_2026_jan_nov}<br/>PSI: <b>${r.psi_2024_vs_2026}</b> (KS=${r.ks_stat_2024_vs_2026})`;
+      },
+    },
+    grid: { left: 96, right: 24, top: 20, bottom: 32 },
+    xAxis: { type: "value", name: "PSI", nameLocation: "middle", nameGap: 20, nameTextStyle: { color: t.muted }, splitLine: { lineStyle: { color: t.grid } }, axisLabel: { color: t.muted } },
+    yAxis: { type: "category", data: drift.map((r) => r.feature), axisLabel: { color: t.text, fontSize: 10.5 } },
+    series: [
+      {
+        type: "bar",
+        barWidth: "62%",
+        data: drift.map((r) => ({
+          value: r.psi_2024_vs_2026,
+          itemStyle: { color: r.drift_level === "HIGH" ? t.coral : r.drift_level === "MODERATE" ? t.amber : t.mint, borderRadius: [0, 6, 6, 0] },
+        })),
+        markLine: { data: [{ xAxis: 0.1 }, { xAxis: 0.25 }], lineStyle: { color: t.dim, type: "dashed" } },
+      },
+    ],
+  }, true);
+}
+
 function renderLeaderboard(hz) {
+  const t = chartTheme();
   state.currentHz = hz;
   ["h1", "h3", "h7"].forEach((k) => document.getElementById(`btn-hz-${k}`).classList.toggle("active", k === hz));
   const block = (state.benchmarks.daily || {})[hz] || {};
   const models = block.models || {};
   const w = block.ensemble_weights || {};
   const names = [
-    ["ensemble", "VayuCast Ensemble (Optimal Blend)"],
+    ["ensemble", "AQI Forecaster Ensemble (Optimal Blend)"],
     ["lightgbm", "LightGBM (Optuna-Tuned)"],
     ["catboost", "CatBoost (Oblivious Trees)"],
     ["xgboost", "XGBoost (Hist Tree)"],
@@ -862,7 +1002,7 @@ function renderLeaderboard(hz) {
           <td>${fmt(m.rmse, 3)}</td>
           <td>${fmt(m.medae, 2)}</td>
           <td>${fmt(m.r2, 4)}</td>
-          <td style="color:${(m.mae_skill_vs_pers_pct || 0) >= 0 ? "#34d399" : "#f87171"}">${m.mae_skill_vs_pers_pct !== undefined ? `${m.mae_skill_vs_pers_pct >= 0 ? "+" : ""}${fmt(m.mae_skill_vs_pers_pct, 1)}%` : "0.0%"}</td>
+          <td style="color:${(m.mae_skill_vs_pers_pct || 0) >= 0 ? t.mint : t.coral}">${m.mae_skill_vs_pers_pct !== undefined ? `${m.mae_skill_vs_pers_pct >= 0 ? "+" : ""}${fmt(m.mae_skill_vs_pers_pct, 1)}%` : "0.0%"}</td>
           <td>${fmt(m.within_25_pct, 1)}%</td>
           <td>${fmt(m.bucket_exact_acc_pct, 1)}%</td>
           <td>${fmt(m.bucket_within1_acc_pct, 1)}%</td>
