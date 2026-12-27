@@ -64,7 +64,7 @@ Open **[aqi-predictor-ten.vercel.app](https://aqi-predictor-ten.vercel.app)** �
 ## 🏗️ System Architecture
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph SRC["1. Official Real-World Data"]
         A1["CPCB Daily Pollutants & Met\n(1.70M station-days, 2016–2026)"]
         A2["CPCB Official 4 p.m. AQI\n(535K city-days, 327 cities)"]
@@ -197,7 +197,7 @@ flowchart TD
 
 ```mermaid
 xychart-beta
-    title "t+1d Untouched 2026 Test MAE Across Feature Engineering Stages (Lower Is Better)"
+    title "t+1d Test MAE by Feature Stage (2026, Lower Is Better)"
     x-axis ["0. Persist", "1. Lags", "2. +Chem/SI", "3. +Meteo", "4. +Diwali", "5. +Spatial", "6. +Clim/IDs"]
     y-axis "Test MAE (AQI Points)" 12.5 --> 19.5
     bar [18.74, 17.50, 14.03, 13.92, 13.82, 13.76, 14.00]
