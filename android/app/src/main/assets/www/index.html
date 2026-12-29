@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="color-scheme" content="light dark" />
+  <title>AQI Forecaster</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="vendor/echarts.min.js"></script>
+  <script src="naqi.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Compact Sticky Mobile Top Bar -->
+    <header class="topbar" id="topbar">
+      <button type="button" class="brand-btn" id="btn-brand-home" aria-label="AQI Forecaster home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+            <rect x="2" y="13.2" width="16" height="2.6" rx="0.8" fill="currentColor" />
+            <rect x="2" y="8.7" width="11.5" height="2.6" rx="0.8" fill="currentColor" />
+            <rect x="2" y="4.2" width="7" height="2.6" rx="0.8" fill="currentColor" />
+          </svg>
+        </span>
+        <span class="brand-title">AQI Forecaster</span>
+      </button>
+
+      <div class="topbar-actions">
+        <button type="button" class="sync-pill" id="btn-sync-info" aria-label="Data sync status and app info">
+          <span class="sync-dot" id="sync-dot" aria-hidden="true"></span>
+          <span id="sync-label">Snapshot</span>
+        </button>
+        <button type="button" class="icon-btn" id="btn-open-search" aria-label="Search 327 cities">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="M20 20l-3.5-3.5" />
+          </svg>
+        </button>
+        <button type="button" class="icon-btn" id="btn-theme-toggle" aria-label="Switch light or dark theme">
+          <svg id="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z" />
+          </svg>
+          <svg id="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Scrollable Main Viewport -->
+    <main class="viewport" id="viewport">
+      <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+      <!-- TAB 1: NATIONAL MAP -->
+      <section id="tab-map" class="tab-panel active" aria-label="National air quality map">
+        <div class="chip-scroll" role="group" aria-label="Snapshot date presets">
+          <button type="button" class="chip active" data-map-date="2026-11-30">Latest Nov 30</button>
+          <button type="button" class="chip" data-map-date="2026-11-09">Diwali+1 Nov 9</button>
+          <button type="button" class="chip" data-map-date="2026-08-15">Monsoon Aug 15</button>
+          <button type="button" class="chip" data-map-date="2026-01-10">Winter Jan 10</button>
+          <label class="chip chip-date" for="map-date-input">
+            <span id="map-date-chip-label">Pick date</span>
+            <input type="date" id="map-date-input" min="2017-01-01" max="2026-11-30" value="2026-11-30" aria-label="Choose snapshot date" />
+          </label>
+        </div>
+
+        <!-- Unified hairline national summary strip -->
+        <div class="summary-strip" id="map-summary-strip" aria-label="National summary metrics">
+          <div class="summary-cell">
+            <span class="summary-label">National mean</span>
+            <strong class="summary-val" id="sum-mean">—</strong>
+            <span class="summary-sub" id="sum-mean-cat">Loading</span>
+          </div>
+          <div class="summary-cell">
+            <span class="summary-label">Reporting</span>
+            <strong class="summary-val" id="sum-reporting">—</strong>
+            <span class="summary-sub" id="sum-total">of 327 cities</span>
+          </div>
+          <div class="summary-cell">
+            <span class="summary-label">Peak reading</span>
+            <strong class="summary-val" id="sum-peak">—</strong>
+            <span class="summary-sub summary-sub-trunc" id="sum-peak-city">—</span>
+          </div>
+        </div>
+
+        <!-- Primary Focal Panel: Interactive India GeoJSON Map -->
+        <article class="panel panel-flush-chart">
+          <div class="panel-head">
+            <div>
+              <h1 class="panel-title">India CPCB network</h1>
+              <p class="panel-note" id="map-subtitle">Tap any city dot to preview readings and open its forecast</p>
+            </div>
+            <div class="map-head-actions">
+              <button type="button" class="btn-ghost-sm" id="btn-map-roam" aria-pressed="false" aria-label="Toggle map pan and zoom">Zoom</button>
+              <button type="button" class="btn-ghost-sm" id="btn-map-reset-zoom" aria-label="Reset map zoom">Reset</button>
+            </div>
+          </div>
+
+          <div class="cpcb-scale" aria-label="CPCB 6-band AQI scale">
+            <span class="scale-seg band-good" style="flex:1"><span>0–50</span></span>
+            <span class="scale-seg band-sat" style="flex:1"><span>51–100</span></span>
+            <span class="scale-seg band-mod" style="flex:2"><span>Moderate</span></span>
+            <span class="scale-seg band-poor" style="flex:2"><span>Poor</span></span>
+            <span class="scale-seg band-vpoor" style="flex:2"><span>V. Poor</span></span>
+            <span class="scale-seg band-sev" style="flex:2"><span>Severe</span></span>
+          </div>
+
+          <div class="map-stage">
+            <div id="chart-india-map" class="map-canvas" role="img" aria-label="Interactive map of Indian CPCB air quality monitoring cities"></div>
+          </div>
+
+          <div class="map-toggles">
+            <label class="toggle-check">
+              <input type="checkbox" id="chk-missing" checked />
+              <span class="hollow-dot" aria-hidden="true"></span>
+              <span>Non-reporting</span>
+            </label>
+            <label class="toggle-check">
+              <input type="checkbox" id="chk-labels" checked />
+              <span>Hub labels</span>
+            </label>
+            <span class="map-date-tag" id="map-active-date">2026-11-30</span>
+          </div>
+        </article>
+
+        <!-- Category Share -->
+        <article class="panel">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">National category share</h2>
+              <p class="panel-note" id="donut-note">Distribution of reporting cities by CPCB band</p>
+            </div>
+          </div>
+          <div id="chart-bucket-donut" class="chart-sm"></div>
+        </article>
+
+        <!-- Air-shed Bars -->
+        <article class="panel">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">Air-shed mean AQI</h2>
+              <p class="panel-note">Multi-year average across Indian basins (2024–2026)</p>
+            </div>
+          </div>
+          <div id="chart-airshed" class="chart-md"></div>
+        </article>
+
+        <!-- Rankings with Segmented Switcher -->
+        <article class="panel">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">City rankings</h2>
+              <p class="panel-note">2024–2026 cities with 365 or more daily readings</p>
+            </div>
+          </div>
+          <div class="segmented" role="tablist" aria-label="Ranking list selector">
+            <button type="button" class="seg-btn active" role="tab" aria-selected="true" data-rank="hotspots">Most polluted</button>
+            <button type="button" class="seg-btn" role="tab" aria-selected="false" data-rank="cleanest">Cleanest</button>
+          </div>
+          <div class="rank-list" id="rank-list"></div>
+          <button type="button" class="btn btn-outline btn-block" id="btn-browse-all-cities">Browse all 327 cities</button>
+        </article>
+      </section>
+
+      <!-- TAB 2: FORECAST STUDIO -->
+      <section id="tab-forecast" class="tab-panel" aria-label="Multi-horizon forecast studio">
+        <!-- Pinned favorite cities -->
+        <div class="chip-scroll" id="pinned-cities-bar" aria-label="Pinned cities"></div>
+
+        <!-- City selector + Date + Backtest presets -->
+        <div class="selector-row">
+          <button type="button" class="city-picker-btn" id="btn-fc-city-picker" aria-label="Change forecast city">
+            <span class="picker-copy">
+              <span class="picker-name" id="fc-picker-name">Delhi</span>
+              <span class="picker-state" id="fc-picker-state">Delhi, Indo-Gangetic Plain West</span>
+            </span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M6 9l6 6 6-6" />
+            </svg>
+          </button>
+          <button type="button" class="icon-btn icon-btn-bordered" id="btn-fc-pin" aria-label="Pin or unpin city">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+            </svg>
+          </button>
+          <button type="button" class="icon-btn icon-btn-bordered" id="btn-fc-share" aria-label="Share forecast summary">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="18" cy="5" r="3" />
+              <circle cx="6" cy="12" r="3" />
+              <circle cx="18" cy="19" r="3" />
+              <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+              <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="chip-scroll" role="group" aria-label="Forecast anchor date">
+          <button type="button" class="chip active" id="btn-fc-latest">Latest (Nov 30)</button>
+          <button type="button" class="chip" id="btn-fc-diwali">Backtest Diwali 2026</button>
+          <label class="chip chip-date" for="fc-date-input">
+            <span id="fc-date-chip-label">Pick 2026 date</span>
+            <input type="date" id="fc-date-input" min="2026-01-01" max="2026-11-30" value="2026-11-30" aria-label="Choose forecast anchor date" />
+          </label>
+        </div>
+
+        <div id="fc-notice" class="notice" hidden></div>
+
+        <!-- SIGNATURE HERO: Big AQI Reading + Statutory 6-Band Ruler -->
+        <article class="panel hero-reading" id="fc-hero-panel">
+          <div class="hero-top">
+            <div class="hero-primary">
+              <span class="hero-date" id="fc-anchor-date">Anchor 2026-11-30</span>
+              <div class="hero-num-row">
+                <strong class="hero-aqi" id="fc-hero-aqi">—</strong>
+                <div class="hero-meta">
+                  <span class="band-pill" id="fc-hero-badge">—</span>
+                  <span class="hero-dom" id="fc-hero-dom">Dominant pollutant: —</span>
+                </div>
+              </div>
+            </div>
+            <div class="hero-tomorrow" id="fc-tomorrow-box">
+              <span class="summary-label">Tomorrow t+1d</span>
+              <strong class="tomorrow-val" id="fc-t1-val">—</strong>
+              <span class="summary-sub" id="fc-t1-band">80%: —</span>
+            </div>
+          </div>
+
+          <div class="cpcb-ruler" aria-label="Position on CPCB 0 to 500 scale">
+            <div class="ruler-track">
+              <span class="ruler-seg band-good" style="flex:1"></span>
+              <span class="ruler-seg band-sat" style="flex:1"></span>
+              <span class="ruler-seg band-mod" style="flex:2"></span>
+              <span class="ruler-seg band-poor" style="flex:2"></span>
+              <span class="ruler-seg band-vpoor" style="flex:2"></span>
+              <span class="ruler-seg band-sev" style="flex:2"></span>
+              <span class="ruler-pin" id="fc-ruler-pin" style="left:50%"></span>
+            </div>
+            <div class="ruler-ticks">
+              <span style="left:0%">0</span><span style="left:10%">50</span><span style="left:20%">100</span><span style="left:40%">200</span><span style="left:60%">300</span><span style="left:80%">400</span><span style="left:100%">500</span>
+            </div>
+          </div>
+
+          <p class="hero-advisory" id="fc-advisory">—</p>
+        </article>
+
+        <!-- Multi-Horizon Cards (3 crisp equal columns) -->
+        <div class="horizon-grid" id="fc-horizon-grid" aria-label="Ensemble forecast horizons"></div>
+
+        <!-- Conformal Fan Chart -->
+        <article class="panel">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">Forecast and 80% conformal band</h2>
+              <p class="panel-note" id="fc-fan-note">Recent observed days alongside t+1d, t+3d, and t+7d predictions</p>
+            </div>
+          </div>
+          <div id="chart-fc-fan" class="chart-md"></div>
+        </article>
+
+        <!-- Local TreeSHAP -->
+        <article class="panel">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">Tomorrow's drivers (TreeSHAP)</h2>
+              <p class="panel-note" id="fc-shap-note">Exact feature impacts pushing t+1d higher or lower</p>
+            </div>
+          </div>
+          <div id="chart-fc-shap" class="chart-lg"></div>
+        </article>
+
+        <!-- Category Probabilities & Alerts -->
+        <article class="panel">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">Category odds and alerts (t+1d)</h2>
+              <p class="panel-note">Calibrated 6-class LightGBM exceedance probabilities</p>
+            </div>
+          </div>
+          <div class="alert-strip" id="fc-alert-strip"></div>
+          <div id="chart-fc-probs" class="chart-sm"></div>
+        </article>
+
+        <!-- Anchor-Day Readings Grid -->
+        <article class="panel">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">Anchor-day readings</h2>
+              <p class="panel-note">Pollutants, weather conditions, and upwind neighbor transport</p>
+            </div>
+          </div>
+          <div class="reading-grid" id="fc-readings-grid"></div>
+        </article>
+
+        <!-- Seasonality & Yearly -->
+        <article class="panel">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">Monthly seasonality</h2>
+              <p class="panel-note">Historical mean and 90th-percentile AQI (2017–2026)</p>
+            </div>
+          </div>
+          <div id="chart-fc-season" class="chart-sm"></div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">Multi-year trajectory</h2>
+              <p class="panel-note">Annual mean AQI and 95th-percentile peaks</p>
+            </div>
+          </div>
+          <div id="chart-fc-yearly" class="chart-sm"></div>
+        </article>
+      </section>
+
+      <!-- TAB 3: LAB (HOURLY & DIURNAL + WHAT-IF SIMULATOR) -->
+      <section id="tab-lab" class="tab-panel" aria-label="Hourly analysis and what-if simulator">
+        <div class="segmented segmented-top" role="tablist" aria-label="Lab tool switcher">
+          <button type="button" class="seg-btn active" role="tab" aria-selected="true" data-lab-view="hourly">Hourly and diurnal</button>
+          <button type="button" class="seg-btn" role="tab" aria-selected="false" data-lab-view="simulate">What-if simulator</button>
+        </div>
+
+        <!-- Sub-view A: Hourly & Diurnal -->
+        <div id="lab-hourly-view" class="lab-subview active">
+          <div class="selector-row">
+            <button type="button" class="city-picker-btn" id="btn-hr-city-picker" aria-label="Choose city for hourly data">
+              <span class="picker-copy">
+                <span class="picker-name" id="hr-picker-name">Delhi</span>
+                <span class="picker-state" id="hr-picker-state">40-city LightGBM hourly model available</span>
+              </span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M6 9l6 6 6-6" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="summary-strip summary-strip-4" id="hr-forecast-strip" aria-label="Short-horizon hourly forecasts"></div>
+
+          <article class="panel">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">Last 72 hours and +24h forecast</h2>
+                <p class="panel-note" id="hr-fc-note">Observed hourly readings plus LightGBM predictions</p>
+              </div>
+            </div>
+            <div id="chart-hourly-fc" class="chart-md"></div>
+          </article>
+
+          <article class="panel">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">Diurnal cycle by season (IST)</h2>
+                <p class="panel-note">12.5 million real CPCB hourly readings (2018–2026)</p>
+              </div>
+            </div>
+            <div id="chart-diurnal" class="chart-md"></div>
+          </article>
+
+          <article class="panel">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">2026 hourly test benchmark</h2>
+                <p class="panel-note">40 major cities, MAE vs persistence baseline</p>
+              </div>
+            </div>
+            <div class="data-table-wrap"><table class="data-table" id="tbl-hourly-bench"></table></div>
+          </article>
+        </div>
+
+        <!-- Sub-view B: What-If Simulator -->
+        <div id="lab-simulate-view" class="lab-subview" hidden>
+          <div class="selector-row">
+            <button type="button" class="city-picker-btn" id="btn-sim-city-picker" aria-label="Choose city for simulation">
+              <span class="picker-copy">
+                <span class="picker-name" id="sim-picker-name">Delhi</span>
+                <span class="picker-state" id="sim-picker-state">Anchor: 2026-11-09</span>
+              </span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M6 9l6 6 6-6" />
+              </svg>
+            </button>
+            <label class="icon-btn icon-btn-bordered icon-date-btn" for="sim-date-input" aria-label="Choose simulation anchor date">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="18" rx="2" />
+                <line x1="16" y1="2" x2="16" y2="6" />
+                <line x1="8" y1="2" x2="8" y2="6" />
+                <line x1="3" y1="10" x2="21" y2="10" />
+              </svg>
+              <input type="date" id="sim-date-input" min="2026-01-01" max="2026-11-30" value="2026-11-09" />
+            </label>
+          </div>
+
+          <div class="chip-scroll" role="group" aria-label="Policy and weather presets">
+            <button type="button" class="chip active" data-sim-preset="reset">Reset baseline</button>
+            <button type="button" class="chip" data-sim-preset="grap">GRAP-IV curb</button>
+            <button type="button" class="chip" data-sim-preset="wind">Western disturbance</button>
+            <button type="button" class="chip" data-sim-preset="rain">Rain washout</button>
+            <button type="button" class="chip" data-sim-preset="stubble">Stubble surge</button>
+          </div>
+
+          <article class="panel">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">Scenario controls</h2>
+                <p class="panel-note">Recomputes CPCB NAQI, physics ratios, and runs the 4-model ensemble on the server</p>
+              </div>
+            </div>
+
+            <div class="slider-group">
+              <div class="slider-row">
+                <div class="slider-meta"><label for="sl-pm25">PM2.5 change</label><output id="sv-pm25">0%</output></div>
+                <input type="range" id="sl-pm25" min="-80" max="150" value="0" step="5" />
+              </div>
+              <div class="slider-row">
+                <div class="slider-meta"><label for="sl-pm10">PM10 change</label><output id="sv-pm10">0%</output></div>
+                <input type="range" id="sl-pm10" min="-80" max="150" value="0" step="5" />
+              </div>
+              <div class="slider-row">
+                <div class="slider-meta"><label for="sl-no2">NO₂ change</label><output id="sv-no2">0%</output></div>
+                <input type="range" id="sl-no2" min="-80" max="150" value="0" step="5" />
+              </div>
+              <div class="slider-row">
+                <div class="slider-meta"><label for="sl-upwind">Upwind stubble signal</label><output id="sv-upwind">0%</output></div>
+                <input type="range" id="sl-upwind" min="-70" max="120" value="0" step="5" />
+              </div>
+              <div class="slider-row">
+                <div class="slider-meta"><label for="sl-wind">Wind speed override</label><output id="sv-wind">Actual</output></div>
+                <input type="range" id="sl-wind" min="0" max="10" value="0" step="0.5" />
+              </div>
+              <div class="slider-row">
+                <div class="slider-meta"><label for="sl-rain">Rainfall override</label><output id="sv-rain">Actual</output></div>
+                <input type="range" id="sl-rain" min="-1" max="50" value="-1" step="1" />
+              </div>
+              <div class="slider-row">
+                <div class="slider-meta"><label for="sl-temp">Temperature shift</label><output id="sv-temp">0°C</output></div>
+                <input type="range" id="sl-temp" min="-10" max="10" value="0" step="1" />
+              </div>
+            </div>
+
+            <button type="button" class="btn btn-primary btn-block" id="btn-sim-run">Run scenario</button>
+          </article>
+
+          <article class="panel" id="sim-result-panel">
+            <div class="panel-head">
+              <div>
+                <h2 class="panel-title">Baseline vs scenario</h2>
+                <p class="panel-note" id="sim-res-note">Tap Run scenario to execute the live 4-model ensemble</p>
+              </div>
+            </div>
+            <div id="sim-delta-grid" class="horizon-grid"></div>
+            <div id="chart-sim" class="chart-md"></div>
+          </article>
+        </div>
+      </section>
+
+      <!-- TAB 4: OFFLINE CPCB NAQI CALCULATOR -->
+      <section id="tab-naqi" class="tab-panel" aria-label="Official CPCB NAQI calculator">
+        <div class="chip-scroll" role="group" aria-label="Sample city readings">
+          <button type="button" class="chip" data-naqi-preset="clean">Kochi clean</button>
+          <button type="button" class="chip" data-naqi-preset="moderate">Pune moderate</button>
+          <button type="button" class="chip active" data-naqi-preset="delhi">Delhi winter</button>
+          <button type="button" class="chip" data-naqi-preset="incomplete">Missing PM check</button>
+        </div>
+
+        <!-- Instant Offline Result Hero with Ruler -->
+        <article class="panel hero-reading" id="naqi-hero">
+          <div class="hero-top">
+            <div class="hero-primary">
+              <span class="hero-date">CPCB 2014 statutory index (offline)</span>
+              <div class="hero-num-row">
+                <strong class="hero-aqi" id="naqi-val">—</strong>
+                <div class="hero-meta">
+                  <span class="band-pill" id="naqi-cat">—</span>
+                  <span class="hero-dom" id="naqi-dom">Dominant: —</span>
+                </div>
+              </div>
+            </div>
+            <button type="button" class="icon-btn icon-btn-bordered" id="btn-naqi-share" aria-label="Share NAQI result">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="18" cy="5" r="3" />
+                <circle cx="6" cy="12" r="3" />
+                <circle cx="18" cy="19" r="3" />
+                <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+                <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="cpcb-ruler" aria-label="NAQI position on 0 to 500 scale">
+            <div class="ruler-track">
+              <span class="ruler-seg band-good" style="flex:1"></span>
+              <span class="ruler-seg band-sat" style="flex:1"></span>
+              <span class="ruler-seg band-mod" style="flex:2"></span>
+              <span class="ruler-seg band-poor" style="flex:2"></span>
+              <span class="ruler-seg band-vpoor" style="flex:2"></span>
+              <span class="ruler-seg band-sev" style="flex:2"></span>
+              <span class="ruler-pin" id="naqi-ruler-pin" style="left:50%"></span>
+            </div>
+            <div class="ruler-ticks">
+              <span style="left:0%">0</span><span style="left:10%">50</span><span style="left:20%">100</span><span style="left:40%">200</span><span style="left:60%">300</span><span style="left:80%">400</span><span style="left:100%">500</span>
+            </div>
+          </div>
+
+          <div id="naqi-rule-badge" class="rule-status"></div>
+          <p class="hero-advisory" id="naqi-advisory"></p>
+        </article>
+
+        <!-- Sub-index breakdown chart -->
+        <article class="panel">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">Sub-index breakdown</h2>
+              <p class="panel-note">Final CPCB AQI equals the highest valid pollutant sub-index</p>
+            </div>
+          </div>
+          <div id="chart-naqi" class="chart-sm"></div>
+        </article>
+
+        <!-- Pollutant Inputs -->
+        <article class="panel">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">Pollutant concentrations</h2>
+              <p class="panel-note">Updates instantly as you type. Leave blank if unmeasured.</p>
+            </div>
+            <button type="button" class="btn-ghost-sm" id="btn-naqi-clear">Clear</button>
+          </div>
+          <div class="naqi-inputs">
+            <label class="field"><span>PM2.5 (µg/m³)</span><input type="number" inputmode="decimal" id="nq-pm25" value="145" min="0" max="2000" step="1" /></label>
+            <label class="field"><span>PM10 (µg/m³)</span><input type="number" inputmode="decimal" id="nq-pm10" value="240" min="0" max="3000" step="1" /></label>
+            <label class="field"><span>NO₂ (µg/m³)</span><input type="number" inputmode="decimal" id="nq-no2" value="58" min="0" max="1500" step="1" /></label>
+            <label class="field"><span>SO₂ (µg/m³)</span><input type="number" inputmode="decimal" id="nq-so2" value="18" min="0" max="3000" step="1" /></label>
+            <label class="field"><span>CO (mg/m³)</span><input type="number" inputmode="decimal" id="nq-co" value="1.6" min="0" max="100" step="0.1" /></label>
+            <label class="field"><span>Ozone (µg/m³)</span><input type="number" inputmode="decimal" id="nq-o3" value="42" min="0" max="1200" step="1" /></label>
+            <label class="field"><span>NH₃ (µg/m³)</span><input type="number" inputmode="decimal" id="nq-nh3" value="32" min="0" max="3000" step="1" /></label>
+          </div>
+        </article>
+      </section>
+
+      <!-- TAB 5: MODEL LAB & DRIFT BENCHMARKS -->
+      <section id="tab-bench" class="tab-panel" aria-label="Model benchmarks and data drift">
+        <div class="summary-strip summary-strip-4" id="bench-kpis"></div>
+
+        <article class="panel">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">2026 untouched test leaderboard</h2>
+              <p class="panel-note">Strict chronological split: train ≤2024, cal 2025, test 2026</p>
+            </div>
+          </div>
+          <div class="segmented" role="tablist" aria-label="Benchmark horizon">
+            <button type="button" class="seg-btn active" data-bench-hz="h1">t+1 day</button>
+            <button type="button" class="seg-btn" data-bench-hz="h3">t+3 days</button>
+            <button type="button" class="seg-btn" data-bench-hz="h7">t+7 days</button>
+          </div>
+          <div class="data-table-wrap"><table class="data-table" id="tbl-leaderboard"></table></div>
+          <p class="panel-foot" id="bench-sig-note"></p>
+        </article>
+
+        <article class="panel">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">Ensemble blend weights by horizon</h2>
+              <p class="panel-note">VayuNet deep sequence encoder rises to #1 weight at t+7d</p>
+            </div>
+          </div>
+          <div id="chart-weights" class="chart-sm"></div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">Feature ablation curve (t+1d)</h2>
+              <p class="panel-note">Test MAE as each physical and spatial block is added</p>
+            </div>
+          </div>
+          <div id="chart-ablation" class="chart-md"></div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">Global TreeSHAP importance</h2>
+              <p class="panel-note">Top 15 mean absolute impacts across 5,000 test observations</p>
+            </div>
+          </div>
+          <div id="chart-global-shap" class="chart-lg"></div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">Mondrian conformal 80% coverage</h2>
+              <p class="panel-note">Empirical 2026 coverage by air-shed against 80% target</p>
+            </div>
+          </div>
+          <div id="chart-conformal" class="chart-md"></div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">2024 vs 2026 drift audit (PSI)</h2>
+              <p class="panel-note">Flags 2026 portal shifts affecting CO, wind speed, and rainfall</p>
+            </div>
+          </div>
+          <div id="chart-drift" class="chart-md"></div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">Matched-cohort trend (2022–2026)</h2>
+              <p class="panel-note">Same 194 cities each year to control for expansion bias</p>
+            </div>
+          </div>
+          <div class="data-table-wrap"><table class="data-table" id="tbl-cohort"></table></div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">Diagnostic figures</h2>
+              <p class="panel-note">Tap any plot to inspect full screen</p>
+            </div>
+          </div>
+          <div class="figure-grid" id="figure-grid"></div>
+        </article>
+      </section>
+    </main>
+
+    <!-- Bottom Navigation Bar (5 thumb-reachable destinations) -->
+    <nav class="bottom-nav" id="bottom-nav" aria-label="Primary navigation">
+      <button type="button" class="nav-item active" data-tab="map" aria-current="page">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6" />
+          <line x1="8" y1="2" x2="8" y2="18" />
+          <line x1="16" y1="6" x2="16" y2="22" />
+        </svg>
+        <span>Map</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="forecast">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+        </svg>
+        <span>Forecast</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="lab">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="4" y1="21" x2="4" y2="14" />
+          <line x1="4" y1="10" x2="4" y2="3" />
+          <line x1="12" y1="21" x2="12" y2="12" />
+          <line x1="12" y1="8" x2="12" y2="3" />
+          <line x1="20" y1="21" x2="20" y2="16" />
+          <line x1="20" y1="12" x2="20" y2="3" />
+          <line x1="1" y1="14" x2="7" y2="14" />
+          <line x1="9" y1="8" x2="15" y2="8" />
+          <line x1="17" y1="16" x2="23" y2="16" />
+        </svg>
+        <span>Lab</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="naqi">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="4" y="2" width="16" height="20" rx="2" />
+          <line x1="8" y1="6" x2="16" y2="6" />
+          <line x1="8" y1="11" x2="10" y2="11" />
+          <line x1="14" y1="11" x2="16" y2="11" />
+          <line x1="8" y1="15" x2="10" y2="15" />
+          <line x1="14" y1="15" x2="16" y2="15" />
+          <line x1="8" y1="19" x2="16" y2="19" />
+        </svg>
+        <span>NAQI</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="bench">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="18" y1="20" x2="18" y2="10" />
+          <line x1="12" y1="20" x2="12" y2="4" />
+          <line x1="6" y1="20" x2="6" y2="14" />
+        </svg>
+        <span>Bench</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- MODAL SHEET: CITY PEEK (when tapping map marker) -->
+  <div class="sheet-backdrop" id="peek-backdrop" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="peek-title">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <div>
+          <h2 class="sheet-title" id="peek-title">City</h2>
+          <p class="sheet-sub" id="peek-sub">State</p>
+        </div>
+        <button type="button" class="icon-btn" id="btn-peek-close" aria-label="Close city preview">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12" /></svg>
+        </button>
+      </div>
+      <div class="peek-body" id="peek-body"></div>
+      <div class="sheet-actions">
+        <button type="button" class="btn btn-outline" id="btn-peek-pin">Pin city</button>
+        <button type="button" class="btn btn-primary" id="btn-peek-open">Open forecast</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL SHEET: SEARCHABLE CITY PICKER (327 cities) -->
+  <div class="sheet-backdrop" id="search-backdrop" hidden>
+    <div class="sheet sheet-tall" role="dialog" aria-modal="true" aria-label="Select a monitoring city">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <div>
+          <h2 class="sheet-title" id="search-sheet-title">Choose a city</h2>
+          <p class="sheet-sub" id="search-sheet-count">327 CPCB cities</p>
+        </div>
+        <button type="button" class="icon-btn" id="btn-search-close" aria-label="Close city list">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12" /></svg>
+        </button>
+      </div>
+      <div class="search-controls">
+        <input type="search" id="city-search-input" placeholder="Search city, state, or air-shed" autocomplete="off" aria-label="Search cities" />
+        <div class="chip-scroll" id="search-filter-chips">
+          <button type="button" class="chip active" data-city-filter="all">All</button>
+          <button type="button" class="chip" data-city-filter="pinned">Pinned</button>
+          <button type="button" class="chip" data-city-filter="forecast">2026 forecast</button>
+          <button type="button" class="chip" data-city-filter="hourly">Hourly ML</button>
+          <button type="button" class="chip" data-city-filter="IGP">IGP basin</button>
+        </div>
+      </div>
+      <div class="city-list" id="city-search-list"></div>
+    </div>
+  </div>
+
+  <!-- MODAL SHEET: SYNC & APP INFO -->
+  <div class="sheet-backdrop" id="info-backdrop" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="info-title">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <div>
+          <h2 class="sheet-title" id="info-title">AQI Forecaster</h2>
+          <p class="sheet-sub" id="info-version">Version 1.0.0</p>
+        </div>
+        <button type="button" class="icon-btn" id="btn-info-close" aria-label="Close info">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12" /></svg>
+        </button>
+      </div>
+      <div class="info-rows" id="info-body"></div>
+      <div class="sheet-actions">
+        <button type="button" class="btn btn-outline" id="btn-info-github">GitHub repo</button>
+        <button type="button" class="btn btn-primary" id="btn-info-sync">Sync live API</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- LIGHTBOX: DIAGNOSTIC FIGURES -->
+  <div class="lightbox" id="fig-lightbox" role="dialog" aria-modal="true" aria-label="Figure viewer" hidden>
+    <div class="lightbox-bar">
+      <span id="lightbox-title" class="lightbox-title">Figure</span>
+      <button type="button" class="icon-btn lightbox-close" id="btn-lightbox-close" aria-label="Close figure">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12" /></svg>
+      </button>
+    </div>
+    <div class="lightbox-body">
+      <img id="lightbox-img" src="" alt="" />
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

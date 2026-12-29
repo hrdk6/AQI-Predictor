@@ -21,3 +21,14 @@ data/processed/test_predictions_*.parquet
 .env
 .env.*
 .DS_Store
+
+# Android build & signing secrets
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/keystore.properties
+*.jks
+*.keystore
+*.apk
+*.aab

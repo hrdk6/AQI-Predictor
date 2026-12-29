@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="atlas_bg">#111719</color>
+    <color name="atlas_surface">#182124</color>
+    <color name="atlas_accent">#42B3AE</color>
+    <color name="ic_launcher_bg">#0F6B6E</color>
+</resources>

@@ -5,6 +5,7 @@
 <br/>
 
 [![Live Demo](https://img.shields.io/badge/Live_Demo-aqi--predictor--ten.vercel.app-0ea5e9?style=for-the-badge&logo=vercel&logoColor=white)](https://aqi-predictor-ten.vercel.app)
+[![Download Android APK](https://img.shields.io/badge/Android_APK-v1.0.0_(2.7_MB)-0f6b6e?style=for-the-badge&logo=android&logoColor=white)](https://github.com/hrdk6/AQI-Predictor/releases/latest)
 [![GitHub Repo](https://img.shields.io/badge/GitHub-hrdk6%2FAQI--Predictor-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/hrdk6/AQI-Predictor)
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776ab?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![PyTorch CPU](https://img.shields.io/badge/PyTorch-VayuNet_DL-ee4c2c?style=for-the-badge&logo=pytorch&logoColor=white)](src/vayucast/vayunet.py)
@@ -346,6 +347,17 @@ Live base URL: `https://aqi-predictor-ten.vercel.app` (interactive Swagger docs 
 
 ---
 
+## Android App (Downloadable APK)
+
+Download the signed **AQI Forecaster** Android APK directly from **[GitHub Releases](https://github.com/hrdk6/AQI-Predictor/releases/latest)** (`Android 8.0+`, ~2.7 MB):
+
+- **Direct download:** [`AQI-Forecaster-v1.0.0.apk`](https://github.com/hrdk6/AQI-Predictor/releases/download/v1.0.0/AQI-Forecaster-v1.0.0.apk)
+- **Built for mobile:** Bottom navigation (`Map`, `Forecast`, `Lab`, `NAQI`, `Bench`), Daylight Atlas light and Station Night dark themes synced with Android system bars, haptic feedback, native Android share sheet, pinned favorite cities, and instant 327-city search.
+- **Offline-first snapshot:** Bundles local `Schibsted Grotesk` fonts, ECharts, India GeoJSON, all 4 national map snapshots, Delhi latest + Diwali backtest forecasts, all 7 diagnostic figures, and the exact statutory CPCB (2014) NAQI calculator — then transparently syncs live forecasts, What-If simulations, and hourly data from `https://aqi-predictor-ten.vercel.app`.
+- **Build from source:** `cd android && ./gradlew assembleRelease` (CI workflow in [`.github/workflows/android-release.yml`](.github/workflows/android-release.yml)).
+
+---
+
 ## Quick Start
 
 ```bash
@@ -368,6 +380,7 @@ make train   # Optuna + 4-model daily ensemble + 40-city hourly + figs 05–07
 <summary><b>Repository Layout</b></summary>
 
 ```text
+├── android/                 # Native Android shell (Gradle 9.4, Kotlin) + mobile-first UI & offline seed snapshot
 ├── api/index.py             # Vercel Python Function entrypoint (FastAPI + Fluid Compute)
 ├── app/static/              # Dual-theme atmospheric glass UI, vendored ECharts & India GeoJSON
 ├── data/
