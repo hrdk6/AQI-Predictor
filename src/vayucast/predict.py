@@ -76,6 +76,7 @@ class VayuCastEngine:
         self.reports: Dict = {}
         self.latest_date: Optional[pd.Timestamp] = None
         self._city_feat_index: Dict[str, pd.DataFrame] = {}
+        self._city_last_obs: pd.DataFrame = pd.DataFrame()
 
     def load(self) -> None:
         with self._lock:
@@ -94,6 +95,12 @@ class VayuCastEngine:
             )
             self.city_daily["date"] = pd.to_datetime(self.city_daily["date"])
             self.latest_date = self.city_daily["date"].max()
+            self._city_last_obs = (
+                self.city_daily.sort_values("date")
+                .groupby("city_key", as_index=False)
+                .last()[["city_key", "date", "aqi"]]
+                .rename(columns={"date": "last_recorded_date", "aqi": "last_recorded_aqi"})
+            )
 
             self.feat_2026 = pd.read_parquet(DATA_PROCESSED / "features_2026.parquet")
             self.feat_2026["date"] = pd.to_datetime(self.feat_2026["date"])
@@ -154,7 +161,7 @@ class VayuCastEngine:
             latest_sub[["city_key", "date", "aqi", "prominent_primary", "pm25", "pm10", "wind_speed", "temp_c"]],
             on="city_key",
             how="left",
-        )
+        ).merge(self._city_last_obs, on="city_key", how="left")
         hourly_set = set(self.hourly_models.get("selected_cities", [])) if self.hourly_models else set()
         out = []
         for _, r in m.iterrows():
@@ -172,6 +179,8 @@ class VayuCastEngine:
                     "total_stations": int(r["total_stations"]) if pd.notna(r["total_stations"]) else 0,
                     "latest_date": str(r["date"].date()) if pd.notna(r.get("date")) else None,
                     "latest_aqi": aqi_v,
+                    "last_recorded_date": str(r["last_recorded_date"].date()) if pd.notna(r.get("last_recorded_date")) else None,
+                    "last_recorded_aqi": _safe_float(r.get("last_recorded_aqi")),
                     "latest_category": b["name"] if b else None,
                     "latest_color": b["color"] if b else "#64748b",
                     "dominant_pollutant": r["prominent_primary"] if pd.notna(r.get("prominent_primary")) else None,
@@ -213,8 +222,47 @@ class VayuCastEngine:
                     "pm10": _safe_float(r["pm10"]),
                     "wind_speed": _safe_float(r["wind_speed"]),
                     "temp_c": _safe_float(r["temp_c"]),
+                    "has_2026_features": r["city_key"] in self._city_feat_index,
                 }
             )
+        # Forecastable cities without a reading inside the 3-day window of target_d
+        reported_keys = {p["city_key"] for p in pts}
+        fc_keys = set(self._city_feat_index.keys())
+        missing_keys = fc_keys - reported_keys
+        missing_pts = []
+        if missing_keys:
+            prior = (
+                self.city_daily[(self.city_daily["city_key"].isin(missing_keys)) & (self.city_daily["date"] <= target_d)]
+                .sort_values("date")
+                .groupby("city_key", as_index=False)
+                .last()[["city_key", "date", "aqi"]]
+                .rename(columns={"date": "last_date_before", "aqi": "last_aqi_before"})
+            )
+            miss_df = (
+                self.cities_df[self.cities_df["city_key"].isin(missing_keys)]
+                .merge(prior, on="city_key", how="left")
+                .merge(self._city_last_obs, on="city_key", how="left")
+            )
+            for _, r in miss_df.iterrows():
+                if pd.isna(r["lat"]) or pd.isna(r["lon"]):
+                    continue
+                ld = r["last_date_before"] if pd.notna(r.get("last_date_before")) else r.get("last_recorded_date")
+                la = r["last_aqi_before"] if pd.notna(r.get("last_aqi_before")) else r.get("last_recorded_aqi")
+                missing_pts.append(
+                    {
+                        "city_key": r["city_key"],
+                        "name": r["display_name"],
+                        "state": r["state"],
+                        "airshed": r["airshed"],
+                        "lat": round(float(r["lat"]), 4),
+                        "lon": round(float(r["lon"]), 4),
+                        "last_date": str(ld.date()) if pd.notna(ld) else None,
+                        "last_aqi": _safe_float(la),
+                        "has_2026_features": True,
+                    }
+                )
+            missing_pts.sort(key=lambda x: x["name"])
+
         # Summary counts by bucket
         counts = {b["name"]: 0 for b in AQI_BUCKETS}
         for p in pts:
@@ -223,12 +271,15 @@ class VayuCastEngine:
         return {
             "date": str(target_d.date()),
             "n_cities": len(pts),
+            "n_forecast_cities": len(fc_keys),
+            "n_total_cities": int(len(self.cities_df)),
             "national_mean_aqi": round(float(np.mean(aqis)), 1) if aqis else None,
             "national_median_aqi": round(float(np.median(aqis)), 1) if aqis else None,
             "national_max": max(pts, key=lambda x: x["aqi"]) if pts else None,
             "national_min": min(pts, key=lambda x: x["aqi"]) if pts else None,
             "bucket_counts": counts,
             "points": pts,
+            "missing_forecast_cities": missing_pts,
         }
 
     def get_city_history(self, city_key: str, days: int = 365) -> Dict:
